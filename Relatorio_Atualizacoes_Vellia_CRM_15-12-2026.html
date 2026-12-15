@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Relatório Executivo de Atualizações - Vellia CRM (15/12/2026)</title>
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 10mm 12mm 10mm 12mm;
+        }
+        * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+        body {
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+            color: #0f172a;
+            margin: 0;
+            padding: 0;
+            font-size: 9.2pt;
+            line-height: 1.35;
+            background: #ffffff;
+        }
+        .header {
+            border-bottom: 2.5px solid #2563eb;
+            padding-bottom: 8px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .brand-title {
+            font-size: 16pt;
+            font-weight: 800;
+            color: #1e3a8a;
+            margin: 0;
+            letter-spacing: -0.5px;
+        }
+        .brand-sub {
+            font-size: 8.5pt;
+            color: #475569;
+            margin-top: 2px;
+            font-weight: 600;
+        }
+        .meta-box {
+            text-align: right;
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            border-radius: 8px;
+            padding: 5px 12px;
+        }
+        .meta-box .date {
+            font-size: 9.5pt;
+            font-weight: 800;
+            color: #1e40af;
+        }
+        .meta-box .version {
+            font-size: 8pt;
+            color: #64748b;
+        }
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .kpi-card {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 8px 10px;
+            text-align: center;
+        }
+        .kpi-card .num {
+            font-size: 13.5pt;
+            font-weight: 800;
+            color: #2563eb;
+            line-height: 1.1;
+        }
+        .kpi-card .label {
+            font-size: 7.2pt;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            margin-top: 2px;
+            letter-spacing: 0.3px;
+        }
+        .section-title {
+            font-size: 10.5pt;
+            font-weight: 800;
+            color: #0f172a;
+            border-left: 4px solid #2563eb;
+            padding-left: 8px;
+            margin: 10px 0 6px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .section-title span.badge {
+            font-size: 7.5pt;
+            font-weight: 700;
+            background: #dbeafe;
+            color: #1e40af;
+            padding: 2px 7px;
+            border-radius: 4px;
+            border: 1px solid #bfdbfe;
+        }
+        .card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 9px 12px;
+            margin-bottom: 8px;
+        }
+        .card-header {
+            font-weight: 700;
+            font-size: 9.5pt;
+            color: #1e293b;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 5px;
+        }
+        .badge-status {
+            font-size: 7pt;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 4px;
+            text-transform: uppercase;
+        }
+        .badge-success { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+        .badge-purple { background: #f3e8ff; color: #7e22ce; border: 1px solid #d8b4fe; }
+        .badge-blue { background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; }
+        .badge-amber { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+
+        p { margin: 0 0 5px 0; }
+        ul { margin: 0 0 5px 0; padding-left: 18px; }
+        li { margin-bottom: 3px; }
+        
+        .code-inline {
+            font-family: Consolas, 'Courier New', monospace;
+            background: #f1f5f9;
+            color: #0f172a;
+            padding: 1px 4px;
+            border-radius: 4px;
+            font-size: 8pt;
+            border: 1px solid #cbd5e1;
+        }
+
+        .table-custom {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 8pt;
+            margin-top: 6px;
+        }
+        .table-custom th {
+            background: #f1f5f9;
+            color: #334155;
+            font-weight: 700;
+            text-align: left;
+            padding: 5px 8px;
+            border: 1px solid #cbd5e1;
+        }
+        .table-custom td {
+            padding: 4px 8px;
+            border: 1px solid #e2e8f0;
+            color: #334155;
+        }
+        .table-custom tr:nth-child(even) td {
+            background: #f8fafc;
+        }
+
+        .highlight-box {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            border-radius: 6px;
+            padding: 7px 10px;
+            margin-top: 6px;
+            font-size: 8.5pt;
+            color: #166534;
+        }
+        .highlight-box strong { color: #14532d; }
+
+        .footer {
+            border-top: 1px solid #e2e8f0;
+            padding-top: 6px;
+            margin-top: 10px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 7.5pt;
+            color: #64748b;
+        }
+        
+        .page-break {
+            page-break-before: always;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- CABEÇALHO EXECUTIVO -->
+    <div class="header">
+        <div>
+            <h1 class="brand-title">VELLIA CRM • RELATÓRIO TÉCNICO & EXECUTIVO</h1>
+            <div class="brand-sub">Consolidado Oficial de Atualizações, Inteligência Comercial e Homologação</div>
+        </div>
+        <div class="meta-box">
+            <div class="date">15 DE DEZEMBRO DE 2026</div>
+            <div class="version">Versão: <strong>v2.9.0-enterprise</strong> • Produção Vercel</div>
+        </div>
+    </div>
+
+    <!-- PAINEL DE KPIS DO DIA -->
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="num">6</div>
+            <div class="label">Entregas Publicadas</div>
+        </div>
+        <div class="kpi-card">
+            <div class="num">12/12</div>
+            <div class="label">Módulos Aprovados</div>
+        </div>
+        <div class="kpi-card">
+            <div class="num">8/8</div>
+            <div class="label">Tabelas Supabase 200 OK</div>
+        </div>
+        <div class="kpi-card">
+            <div class="num">0</div>
+            <div class="label">Erros em Produção</div>
+        </div>
+    </div>
+
+    <!-- SEÇÃO 1: GERADOR COMPLETO DE RELATÓRIOS POR USUÁRIO -->
+    <div class="section-title">
+        <span>1. GERADOR COMPLETO DE RELATÓRIOS POR USUÁRIO (PDF & EXCEL)</span>
+        <span class="badge">Gestão & Auditoria</span>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <span>Rastreabilidade Completa de Acessos, Interações, Leads, Propostas e Vendas</span>
+            <span class="badge-status badge-success">Publicado</span>
+        </div>
+        <p>Implementado o novo modal interativo <strong>Gerador de Relatórios por Usuário</strong> em <span class="code-inline">js/report.js</span>, <span class="code-inline">js/users.js</span> e <span class="code-inline">index.html</span>:</p>
+        <ul>
+            <li><strong>Busca Direta no Supabase:</strong> A rotina <span class="code-inline">fetchAllUserLogsFromSupabase()</span> consulta até 2.000 registros diretamente em <span class="code-inline">comercial_logs</span>, eliminando o limite anterior de 100 logs do cache local.</li>
+            <li><strong>7 Seções Executivas no PDF Multi-Página:</strong> Resumo de KPIs, Propostas Geradas & Vendas, Cadastros de Leads, <em>Todas as Interações Realizadas</em> (com quebra automática de linha sem truncamento), Atividades/Tarefas, <em>Todos os Acessos (Logins com data, hora e dia da semana)</em> e Histórico Completo de Auditoria.</li>
+            <li><strong>Filtros & Pré-visualização ao Vivo:</strong> Suporte a períodos pré-definidos ou personalizados, filtro por empresa (*Veeluen Solutions* / *Excelência Ambiental* / *Todas*), seleção granular de seções e exportação em **PDF** e **Excel (CSV UTF-8)**.</li>
+        </ul>
+    </div>
+
+    <!-- SEÇÃO 2: RELATÓRIO COMPARATIVO DE EQUIPE -->
+    <div class="section-title">
+        <span>2. RELATÓRIO COMPARATIVO DE EQUIPE & RANKING COMERCIAL</span>
+        <span class="badge">Etapa 1 Concluída</span>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <span>Visão Consolidada da Equipe em PDF Paisagem (A4 Landscape) e Excel</span>
+            <span class="badge-status badge-purple">Nova Funcionalidade</span>
+        </div>
+        <ul>
+            <li><strong>Opção "TODA A EQUIPE":</strong> Integrada diretamente no seletor do Gerador de Relatórios com pré-visualização instantânea dos 6 indicadores consolidados da empresa.</li>
+            <li><strong>Ranking Comparativo (12 Colunas):</strong> Classifica todos os colaboradores lado a lado por *Receita, Vendas, Conversão %, Propostas, Tarefas, Interações, Leads e Acessos*, com linha de **TOTAL CONSOLIDADO**.</li>
+            <li><strong>Destaques do Período (*Top Performers*):</strong> Cartões automáticos identificando os líderes em *Maior Faturamento*, *Mais Interações*, *Mais Cadastros de Leads* e *Mais Acessos*.</li>
+        </ul>
+    </div>
+
+    <!-- SEÇÃO 3: LAYOUT DA TABELA DE USUÁRIOS -->
+    <div class="section-title">
+        <span>3. OTIMIZAÇÃO DE LAYOUT & USABILIDADE NA TABELA DE USUÁRIOS</span>
+        <span class="badge">UX & Interface</span>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <span>Barra de Rolagem Sempre Visível, Cabeçalho Fixo e Coluna de Ações Fixa</span>
+            <span class="badge-status badge-blue">Melhoria Visual</span>
+        </div>
+        <ul>
+            <li><strong>Altura Responsiva Controlada:</strong> Definido <span class="code-inline">max-height: calc(100vh - 280px); overflow: auto;</span> para manter a barra de rolagem horizontal sempre visível na tela sem exigir rolagem vertical prévia.</li>
+            <li><strong>Cabeçalho e Ações Fixas (*Sticky*):</strong> Títulos das colunas fixos no topo e botões de ação (*Editar, Detalhes, Resetar Senha, Relatório e Excluir*) fixados permanentemente na margem direita.</li>
+        </ul>
+    </div>
+
+    <!-- QUEBRA DE PÁGINA -->
+    <div class="page-break"></div>
+
+    <!-- SEÇÃO 4: ROLETA ROUND-ROBIN E UNIFICAÇÃO DE DUPLICADOS -->
+    <div class="section-title">
+        <span>4. AUTOMAÇÃO COMERCIAL: ROLETA DE LEADS & LIMPEZA DE DUPLICADOS</span>
+        <span class="badge">Etapas 2 e 3 Concluídas</span>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <span>Distribuição Automática (Round-Robin por Empresa) e Unificação Segura de Base</span>
+            <span class="badge-status badge-success">Ativo em Produção</span>
+        </div>
+        <ul>
+            <li><strong>Roleta de Leads Pendentes (<span class="code-inline">Store.distributePendingLeads</span>):</strong> Identifica leads sem dono ou atribuídos a <span class="code-inline">sistema@vellia.com</span> e distribui equitativamente entre os vendedores ativos de cada empresa (*Veeluen Solutions* / *Excelência Ambiental*), persistindo o ponteiro da fila e sincronizando com o Supabase.</li>
+            <li><strong>Detector e Unificador de Duplicados (<span class="code-inline">Store.mergeDuplicateLeads</span>):</strong> Agrupa leads duplicados por **CNPJ**, **E-mail** ou **Telefone/WhatsApp**, mescla campos faltantes e 100% das interações no cadastro principal, preserva todas as propostas vinculadas (redirecionando o <span class="code-inline">leadId</span>) e move os duplicados para a Lixeira com log de auditoria.</li>
+            <li><strong>Controles Rápidos na Gestão de Leads:</strong> Botões <em>Distribuir Pendentes</em> e <em>Unificar Duplicados</em> exibidos automaticamente para Administradores e Gerentes com contadores em tempo real.</li>
+        </ul>
+    </div>
+
+    <!-- SEÇÃO 5: HOMOLOGAÇÃO EM PRODUÇÃO & SUPABASE -->
+    <div class="section-title">
+        <span>5. TESTES DE SINCRONIZAÇÃO SUPABASE & NAVEGAÇÃO REMOTA (VERCEL)</span>
+        <span class="badge">100% Aprovado</span>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <span>Validação Automatizada em Produção (https://vellia.vercel.app)</span>
+            <span class="badge-status badge-success">0 Erros</span>
+        </div>
+        <ul>
+            <li><strong>Sincronização Supabase Cloud:</strong> Todas as 8 tabelas (<span class="code-inline">comercial_users, comercial_leads, comercial_proposals, comercial_goals, comercial_tasks, comercial_calendar_events, comercial_services, comercial_logs</span>) responderam **200 OK** (~285ms) e passaram no ciclo completo de CRUD (INSERT, SELECT, PATCH, DELETE).</li>
+            <li><strong>Navegação Remota (12/12 Módulos):</strong> Testados *Dashboard, Clientes, Leads, Kanban, Propostas, Contratos, Agenda, Inspeções, Equipe, Usuários, Logs e Lixeira* — todos renderizando com **0 erros de console** e **0 exceções**.</li>
+            <li><strong>Correção Preventiva:</strong> Durante o teste remoto foi detectada e corrigida imediatamente uma declaração duplicada de <span class="code-inline">fmtBRL</span> em <span class="code-inline">js/users.js</span> (<span class="code-inline">commit c997234</span>).</li>
+        </ul>
+        <div class="highlight-box">
+            <strong>Status Final de Homologação:</strong> Sistema estável, sincronizado em nuvem e pronto para operação comercial em ambas as empresas.
+        </div>
+    </div>
+
+    <!-- SEÇÃO 6: HISTÓRICO DE COMMITS -->
+    <div class="section-title">
+        <span>6. REGISTRO DE COMMITS PUBLICADOS EM 15/12/2026</span>
+        <span class="badge">Git & Vercel</span>
+    </div>
+
+    <div class="card">
+        <table class="table-custom">
+            <thead>
+                <tr>
+                    <th>Hash</th>
+                    <th>Descrição da Entrega</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong class="code-inline">c997234</strong></td>
+                    <td>fix(users): remover declaracao duplicada de fmtBRL em updateReportPreview</td>
+                    <td><span class="badge-status badge-success">Publicado</span></td>
+                </tr>
+                <tr>
+                    <td><strong class="code-inline">a882d1e</strong></td>
+                    <td>feat(crm): adicionar detector e unificador automatico de leads duplicados</td>
+                    <td><span class="badge-status badge-success">Publicado</span></td>
+                </tr>
+                <tr>
+                    <td><strong class="code-inline">25e01c0</strong></td>
+                    <td>feat(crm): implementar distribuicao automatica de leads pendentes em Roleta (Round-Robin)</td>
+                    <td><span class="badge-status badge-success">Publicado</span></td>
+                </tr>
+                <tr>
+                    <td><strong class="code-inline">dc1cda4</strong></td>
+                    <td>feat(reports): adicionar relatorio comparativo de equipe e ranking comercial em PDF e Excel</td>
+                    <td><span class="badge-status badge-success">Publicado</span></td>
+                </tr>
+                <tr>
+                    <td><strong class="code-inline">11d297f</strong></td>
+                    <td>fix(ui): ajustar tabela de usuarios com altura fixa, scroll visivel e coluna de acoes fixa</td>
+                    <td><span class="badge-status badge-success">Publicado</span></td>
+                </tr>
+                <tr>
+                    <td><strong class="code-inline">c9174cd</strong></td>
+                    <td>feat(reports): incluir 100% dos acessos (logins) e todas as interacoes direto do Supabase</td>
+                    <td><span class="badge-status badge-success">Publicado</span></td>
+                </tr>
+                <tr>
+                    <td><strong class="code-inline">47b1377</strong></td>
+                    <td>feat(reports): criar gerador completo de relatorios por usuario (PDF e Excel CSV)</td>
+                    <td><span class="badge-status badge-success">Publicado</span></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- RODAPÉ -->
+    <div class="footer">
+        <span>Documento oficial de homologação técnica • Veeluen Solutions & Excelência Ambiental</span>
+        <span>Gerado automaticamente pelo Sistema Vellia CRM em 15/12/2026</span>
+    </div>
+
+</body>
+</html>

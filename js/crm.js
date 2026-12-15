@@ -29,6 +29,7 @@ export const CRM = {
             window.__velliaCrmEventsBound = true;
         }
         this.renderLeadsTable();
+        this.updatePendingDistributionButton();
 
         if (!this._realtimeListenersBound) {
             // Atualização em tempo real ao receber leads via Meta Ads / Facebook / WhatsApp
@@ -47,6 +48,7 @@ export const CRM = {
             });
             window.addEventListener("vellia:leadUpdated", (e) => {
                 this.renderLeadsTable();
+                this.updatePendingDistributionButton();
                 const updatedLead = e?.detail;
                 if (activeLeadId && updatedLead && String(updatedLead.id) === String(activeLeadId)) {
                     this.renderTimeline(updatedLead);
@@ -66,6 +68,23 @@ export const CRM = {
                 }
             }, 30000);
         }
+    },
+
+    updatePendingDistributionButton() {
+        const btn = document.getElementById("btn-distribute-pending-leads");
+        const badge = document.getElementById("badge-pending-leads-count");
+        if (!btn) return;
+        const cur = Auth.getCurrentUser();
+        const role = (cur?.role || "").toLowerCase();
+        const canManage = ["admin", "administrador", "manager", "gerente", "gerente comercial"].includes(role);
+        if (!canManage) {
+            btn.style.display = "none";
+            return;
+        }
+        const activeWs = localStorage.getItem("activeCompany") || "Veeluen Solutions";
+        const pendingCount = Store.getPendingUnassignedLeads ? Store.getPendingUnassignedLeads(activeWs).length : 0;
+        if (badge) badge.textContent = String(pendingCount);
+        btn.style.display = pendingCount > 0 ? "inline-flex" : "none";
     },
 
     bindEvents() {
@@ -93,6 +112,33 @@ export const CRM = {
             editLeadCnpjInput: document.getElementById("edit-lead-cnpj"),
             btnEditLookupCnpj: document.getElementById("btn-edit-lookup-cnpj")
         };
+
+        // Botão de Distribuição Automática (Roleta / Round-Robin) de Leads Pendentes
+        const btnDistribute = document.getElementById("btn-distribute-pending-leads");
+        if (btnDistribute) {
+            btnDistribute.addEventListener("click", () => {
+                const cur = Auth.getCurrentUser();
+                const activeWs = localStorage.getItem("activeCompany") || "Veeluen Solutions";
+                const pending = Store.getPendingUnassignedLeads ? Store.getPendingUnassignedLeads(activeWs) : [];
+                if (pending.length === 0) {
+                    Toast.show("Não há leads pendentes para distribuir nesta empresa.", "info");
+                    this.updatePendingDistributionButton();
+                    return;
+                }
+                const ok = confirm(
+                    `Deseja distribuir automaticamente ${pending.length} lead(s) pendente(s) da empresa "${activeWs}" em Roleta (Round-Robin) entre os vendedores ativos?`
+                );
+                if (!ok) return;
+
+                const result = Store.distributePendingLeads(cur?.email || "admin@vellia.com", activeWs);
+                const summary = Object.entries(result.breakdown)
+                    .map(([email, qty]) => `${email.split("@")[0]}: +${qty}`)
+                    .join(" | ");
+                Toast.show(`✅ ${result.distributed} lead(s) distribuído(s)! (${summary})`, "success");
+                this.renderLeadsTable();
+                this.updatePendingDistributionButton();
+            });
+        }
 
         // Eventos de Consulta Inteligente de CNPJ (Novo Lead)
         if (elements.leadCnpjInput) {

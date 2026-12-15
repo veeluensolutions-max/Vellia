@@ -1044,10 +1044,10 @@ export const Store = {
         const users = this.getUsers ? this.getUsers() : [];
         const targetUser = newOwnerEmail ? users.find(u => u.email === newOwnerEmail) : null;
         const targetName = targetUser ? (targetUser.name || targetUser.email) : (newOwnerEmail || "Não atribuído");
-        const sellersOnly = users.filter(u => u && (u.role === "seller" || u.role === "vendedor"));
+        const sellersOnly = users.filter(u => u && (u.status || "active") === "active" && (u.role === "seller" || u.role === "vendedor"));
 
         const idSet = new Set(leadIds.map(String));
-        let roundRobinIdx = 0;
+        const rrCounters = {};
 
         allLeads.forEach(lead => {
             if (idSet.has(String(lead.id))) {
@@ -1056,11 +1056,22 @@ export const Store = {
                 let assignedName = targetName;
 
                 if (newOwnerEmail === "__ROUND_ROBIN__") {
-                    if (sellersOnly.length > 0) {
-                        const chosen = sellersOnly[roundRobinIdx % sellersOnly.length];
+                    const leadWs = lead.workspace || "Veeluen Solutions";
+                    const eligibleSellers = sellersOnly.filter(s => {
+                        const acc = s.companyAccess || "Ambas";
+                        return acc === "Ambas" || acc === leadWs;
+                    });
+                    const pool = eligibleSellers.length > 0 ? eligibleSellers : sellersOnly;
+                    if (pool.length > 0) {
+                        const storageKey = `vellia_rr_idx_${leadWs}`;
+                        if (rrCounters[leadWs] === undefined) {
+                            rrCounters[leadWs] = parseInt(localStorage.getItem(storageKey) || "0", 10) || 0;
+                        }
+                        const chosen = pool[rrCounters[leadWs] % pool.length];
                         assignedOwner = chosen.email;
                         assignedName = chosen.name || chosen.email;
-                        roundRobinIdx++;
+                        rrCounters[leadWs]++;
+                        try { localStorage.setItem(storageKey, String(rrCounters[leadWs] % pool.length)); } catch (e) {}
                     } else {
                         assignedOwner = userEmail;
                         assignedName = userEmail;
@@ -1089,6 +1100,41 @@ export const Store = {
             window.dispatchEvent(new CustomEvent("vellia:leadsBulkAssigned", { detail: { count: updated.length, owner: newOwnerEmail } }));
         }
         return updated;
+    },
+
+    getPendingUnassignedLeads(workspaceFilter = null) {
+        const activeWs = workspaceFilter || localStorage.getItem("activeCompany") || "Veeluen Solutions";
+        const users = this.getUsers ? this.getUsers() : [];
+        const activeEmails = new Set(
+            users
+                .filter(u => u && (u.status || "active") === "active" && u.email)
+                .map(u => String(u.email).toLowerCase().trim())
+        );
+
+        return this.getAllLeadsRaw().filter(l => {
+            if (!l || l.deleted_at) return false;
+            if (activeWs !== "Todas" && (l.workspace || "Veeluen Solutions") !== activeWs) return false;
+            const owner = String(l.owner || "").toLowerCase().trim();
+            if (!owner || owner === "sistema@vellia.com" || owner === "vendedor@vellia.com" || owner === "não atribuído") {
+                return true;
+            }
+            return !activeEmails.has(owner);
+        });
+    },
+
+    distributePendingLeads(userEmail = "admin@vellia.com", workspaceFilter = null) {
+        const pending = this.getPendingUnassignedLeads(workspaceFilter);
+        if (pending.length === 0) {
+            return { distributed: 0, breakdown: {} };
+        }
+        const ids = pending.map(l => l.id);
+        const updated = this.assignLeadsBulk(ids, "__ROUND_ROBIN__", userEmail);
+        const breakdown = {};
+        updated.forEach(l => {
+            const key = l.owner || "—";
+            breakdown[key] = (breakdown[key] || 0) + 1;
+        });
+        return { distributed: updated.length, breakdown };
     },
 
     deleteLead(leadId) {

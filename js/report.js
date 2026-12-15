@@ -6,6 +6,9 @@ import { Store, getLeadTimestamp } from "./store.js";
 // Exportação: PDF Profissional (jsPDF + AutoTable) e Excel (CSV)
 // ============================================================
 
+const SUPABASE_URL = "https://ogrbsonpkiamoytxjshg.supabase.co";
+const SUPABASE_KEY = "sb_publishable_Wi3eKJi5uyEzqihEDF6Eaw_-i0zcHe7";
+
 const BRAND_COLOR  = [37, 99, 235];   // Azul Vellia
 const DARK_COLOR   = [15, 23, 42];    // Slate 900
 const GRAY_COLOR   = [100, 116, 139]; // Slate 500
@@ -94,6 +97,46 @@ function isInRange(dateVal, start, end) {
     const ts = typeof dateVal === "number" ? dateVal : new Date(dateVal).getTime();
     if (isNaN(ts)) return false;
     return ts >= start.getTime() && ts <= end.getTime();
+}
+
+/**
+ * Busca TODOS os logs e acessos do usuário diretamente no Supabase (sem limite de 100 do cache local)
+ */
+export async function fetchAllUserLogsFromSupabase(userEmail) {
+    const emailNorm = String(userEmail || "").toLowerCase().trim();
+    const localLogs = (Store.getLogs ? Store.getLogs() : []).filter(
+        lg => lg && lg.userEmail && String(lg.userEmail).toLowerCase().trim() === emailNorm
+    );
+
+    try {
+        const res = await fetch(
+            `${SUPABASE_URL}/rest/v1/comercial_logs?userEmail=ilike.${encodeURIComponent(emailNorm)}&order=timestamp.desc&limit=2000`,
+            {
+                headers: {
+                    "apikey": SUPABASE_KEY,
+                    "Authorization": `Bearer ${SUPABASE_KEY}`
+                }
+            }
+        );
+        if (res.ok) {
+            const remoteLogs = await res.json();
+            if (Array.isArray(remoteLogs)) {
+                const map = new Map();
+                remoteLogs.forEach(lg => {
+                    const key = lg.id || `${lg.timestamp}_${lg.action}_${lg.details}`;
+                    map.set(key, lg);
+                });
+                localLogs.forEach(lg => {
+                    const key = lg.id || `${lg.timestamp}_${lg.action}_${lg.details}`;
+                    if (!map.has(key)) map.set(key, lg);
+                });
+                return Array.from(map.values()).sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+            }
+        }
+    } catch (e) {
+        console.warn("Fallback para logs locais no relatório:", e);
+    }
+    return localLogs;
 }
 
 /**
@@ -192,8 +235,8 @@ export function collectUserReportData(userEmail, options = {}) {
     const doneTasks = userTasks.filter(t => t.done);
     const pendingTasks = userTasks.filter(t => !t.done);
 
-    // 5. ACESSOS E LOGS DE AUDITORIA
-    const rawLogs = Store.getLogs ? Store.getLogs() : [];
+    // 5. ACESSOS E LOGS DE AUDITORIA (usa logs completos do Supabase se fornecidos)
+    const rawLogs = Array.isArray(options.remoteLogs) ? options.remoteLogs : (Store.getLogs ? Store.getLogs() : []);
     const userLogs = rawLogs.filter(lg => lg && matchUser(lg.userEmail) && isInRange(lg.timestamp, start, end));
     userLogs.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
 
@@ -334,7 +377,9 @@ export async function generateUserReportPDF(userEmail, options = {}) {
         return false;
     }
 
-    const data = collectUserReportData(userEmail, options);
+    // Buscar 100% dos logs e acessos diretamente no Supabase
+    const remoteLogs = options.remoteLogs || await fetchAllUserLogsFromSupabase(userEmail);
+    const data = collectUserReportData(userEmail, { ...options, remoteLogs });
     if (!data) {
         alert("Usuário não encontrado para geração do relatório.");
         return false;
@@ -457,14 +502,14 @@ export async function generateUserReportPDF(userEmail, options = {}) {
     // ========================================================
     if (sections.leads) {
         y = drawSectionTitle(doc, `3. Cadastros de Leads no Período (${data.leads.length})`, y, BRAND_COLOR);
-        const leadRows = data.leads.slice(0, 60).map(l => {
+        const leadRows = data.leads.map(l => {
             const ts = getLeadTimestamp(l);
             return [
                 ts ? fmtDate(new Date(ts).toISOString()) : "—",
-                truncate(l.company, 30),
-                truncate(l.contact, 22),
+                l.company || "—",
+                l.contact || "—",
                 l.stage || "Contato",
-                truncate(l.workspace || "Veeluen Solutions", 20)
+                l.workspace || "Veeluen Solutions"
             ];
         });
 
@@ -476,10 +521,10 @@ export async function generateUserReportPDF(userEmail, options = {}) {
             startY: y,
             head: [["Data", "Empresa", "Contato", "Estágio", "Workspace"]],
             body: leadRows,
-            styles: { fontSize: 8, cellPadding: 2.6, textColor: DARK_COLOR },
+            styles: { fontSize: 7.8, cellPadding: 2.5, textColor: DARK_COLOR, overflow: "linebreak" },
             headStyles: { fillColor: BRAND_COLOR, textColor: WHITE, fontStyle: "bold" },
             alternateRowStyles: { fillColor: LIGHT_BG },
-            columnStyles: { 0: { cellWidth: 22 } },
+            columnStyles: { 0: { cellWidth: 21 } },
             margin: { left: 14, right: 14, bottom: 16 },
             theme: "grid"
         });
@@ -487,15 +532,15 @@ export async function generateUserReportPDF(userEmail, options = {}) {
     }
 
     // ========================================================
-    // 4. INTERAÇÕES REALIZADAS
+    // 4. TODAS AS INTERAÇÕES REALIZADAS
     // ========================================================
     if (sections.interactions) {
-        y = drawSectionTitle(doc, `4. Interações Realizadas (${data.interactions.length})`, y, ORANGE_COLOR);
-        const intRows = data.interactions.slice(0, 80).map(i => [
+        y = drawSectionTitle(doc, `4. Todas as Interações Realizadas (${data.interactions.length})`, y, ORANGE_COLOR);
+        const intRows = data.interactions.map(i => [
             fmtDateTime(i.timestamp),
-            truncate(i.leadCompany, 26),
-            truncate(i.type, 16),
-            truncate(i.description, 55)
+            i.leadCompany || "—",
+            i.type || "Contato",
+            i.description || "—"
         ]);
 
         if (intRows.length === 0) {
@@ -504,12 +549,12 @@ export async function generateUserReportPDF(userEmail, options = {}) {
 
         doc.autoTable({
             startY: y,
-            head: [["Data / Hora", "Empresa / Lead", "Tipo", "Descrição da Interação"]],
+            head: [["Data / Hora", "Empresa / Lead", "Tipo", "Descrição Completa da Interação"]],
             body: intRows,
-            styles: { fontSize: 7.8, cellPadding: 2.5, textColor: DARK_COLOR },
+            styles: { fontSize: 7.6, cellPadding: 2.5, textColor: DARK_COLOR, overflow: "linebreak" },
             headStyles: { fillColor: ORANGE_COLOR, textColor: WHITE, fontStyle: "bold" },
             alternateRowStyles: { fillColor: [255, 251, 235] },
-            columnStyles: { 0: { cellWidth: 30 }, 2: { cellWidth: 24 } },
+            columnStyles: { 0: { cellWidth: 28 }, 1: { cellWidth: 38 }, 2: { cellWidth: 22 } },
             margin: { left: 14, right: 14, bottom: 16 },
             theme: "grid"
         });
@@ -521,9 +566,9 @@ export async function generateUserReportPDF(userEmail, options = {}) {
     // ========================================================
     if (sections.tasks) {
         y = drawSectionTitle(doc, `5. Atividades e Tarefas (${data.kpis.tasksDone} concluídas / ${data.kpis.tasksTotal} total)`, y, PURPLE_COLOR);
-        const taskRows = data.tasks.slice(0, 50).map(t => [
+        const taskRows = data.tasks.map(t => [
             t.done ? "Concluída" : "Pendente",
-            truncate(t.text, 65),
+            t.text || "—",
             t.priority || "Normal",
             t.date ? fmtDate(t.date) : "—"
         ]);
@@ -536,10 +581,10 @@ export async function generateUserReportPDF(userEmail, options = {}) {
             startY: y,
             head: [["Status", "Descrição da Atividade", "Prioridade", "Data"]],
             body: taskRows,
-            styles: { fontSize: 8, cellPadding: 2.6, textColor: DARK_COLOR },
+            styles: { fontSize: 7.8, cellPadding: 2.5, textColor: DARK_COLOR, overflow: "linebreak" },
             headStyles: { fillColor: PURPLE_COLOR, textColor: WHITE, fontStyle: "bold" },
             alternateRowStyles: { fillColor: [245, 243, 255] },
-            columnStyles: { 0: { cellWidth: 24, fontStyle: "bold" }, 2: { cellWidth: 22 }, 3: { cellWidth: 22 } },
+            columnStyles: { 0: { cellWidth: 23, fontStyle: "bold" }, 2: { cellWidth: 20 }, 3: { cellWidth: 22 } },
             margin: { left: 14, right: 14, bottom: 16 },
             theme: "grid"
         });
@@ -547,29 +592,63 @@ export async function generateUserReportPDF(userEmail, options = {}) {
     }
 
     // ========================================================
-    // 6. ACESSOS (LOGINS) & AUDITORIA
+    // 6. TODOS OS ACESSOS REALIZADOS (LOGINS)
     // ========================================================
     if (sections.access) {
-        y = drawSectionTitle(doc, `6. Acessos ao Sistema & Logs de Auditoria (${data.logs.length})`, y, DARK_COLOR);
-        const logRows = data.logs.slice(0, 80).map(lg => [
-            fmtDateTime(lg.timestamp),
-            truncate(lg.action || "AÇÃO", 22),
-            truncate(lg.details || "", 62),
-            lg.status || "OK"
-        ]);
+        y = drawSectionTitle(doc, `6. Todos os Acessos Realizados — Logins (${data.loginLogs.length})`, y, BRAND_COLOR);
+        const loginRows = data.loginLogs.map(lg => {
+            const d = lg.timestamp ? new Date(lg.timestamp) : null;
+            const dayName = d && !isNaN(d.getTime())
+                ? d.toLocaleDateString("pt-BR", { weekday: "long" }).replace(/^\w/, c => c.toUpperCase())
+                : "—";
+            return [
+                d && !isNaN(d.getTime()) ? d.toLocaleDateString("pt-BR") : "—",
+                d && !isNaN(d.getTime()) ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—",
+                dayName,
+                lg.details || "Acesso efetuado ao sistema"
+            ];
+        });
 
-        if (logRows.length === 0) {
-            logRows.push(["—", "Nenhum acesso ou log registrado neste período", "—", "—"]);
+        if (loginRows.length === 0) {
+            loginRows.push(["—", "—", "—", "Nenhum login registrado neste período"]);
         }
 
         doc.autoTable({
             startY: y,
-            head: [["Data / Hora", "Evento / Ação", "Detalhes", "Status"]],
+            head: [["Data", "Horário", "Dia da Semana", "Detalhes do Acesso"]],
+            body: loginRows,
+            styles: { fontSize: 7.8, cellPadding: 2.4, textColor: DARK_COLOR, overflow: "linebreak" },
+            headStyles: { fillColor: BRAND_COLOR, textColor: WHITE, fontStyle: "bold" },
+            alternateRowStyles: { fillColor: LIGHT_BG },
+            columnStyles: { 0: { cellWidth: 22 }, 1: { cellWidth: 22 }, 2: { cellWidth: 32 } },
+            margin: { left: 14, right: 14, bottom: 16 },
+            theme: "grid"
+        });
+        y = doc.lastAutoTable.finalY + 10;
+
+        // ========================================================
+        // 7. HISTÓRICO COMPLETO DE AÇÕES NA FERRAMENTA (AUDITORIA)
+        // ========================================================
+        y = drawSectionTitle(doc, `7. Histórico Completo de Ações na Ferramenta (${data.logs.length})`, y, DARK_COLOR);
+        const logRows = data.logs.map(lg => [
+            fmtDateTime(lg.timestamp),
+            lg.action || "AÇÃO",
+            lg.details || "—",
+            lg.status || "OK"
+        ]);
+
+        if (logRows.length === 0) {
+            logRows.push(["—", "Nenhuma ação registrada neste período", "—", "—"]);
+        }
+
+        doc.autoTable({
+            startY: y,
+            head: [["Data / Hora", "Evento / Ação", "Detalhes Completos", "Status"]],
             body: logRows,
-            styles: { fontSize: 7.5, cellPadding: 2.4, textColor: DARK_COLOR },
+            styles: { fontSize: 7.4, cellPadding: 2.3, textColor: DARK_COLOR, overflow: "linebreak" },
             headStyles: { fillColor: DARK_COLOR, textColor: WHITE, fontStyle: "bold" },
             alternateRowStyles: { fillColor: LIGHT_BG },
-            columnStyles: { 0: { cellWidth: 30 }, 1: { cellWidth: 32 }, 3: { cellWidth: 18 } },
+            columnStyles: { 0: { cellWidth: 28 }, 1: { cellWidth: 34 }, 3: { cellWidth: 18 } },
             margin: { left: 14, right: 14, bottom: 16 },
             theme: "grid"
         });
@@ -586,8 +665,9 @@ export async function generateUserReportPDF(userEmail, options = {}) {
 /**
  * Exporta o relatório completo do usuário em CSV (compatível com Excel)
  */
-export function exportUserReportCSV(userEmail, options = {}) {
-    const data = collectUserReportData(userEmail, options);
+export async function exportUserReportCSV(userEmail, options = {}) {
+    const remoteLogs = options.remoteLogs || await fetchAllUserLogsFromSupabase(userEmail);
+    const data = collectUserReportData(userEmail, { ...options, remoteLogs });
     if (!data) {
         alert("Usuário não encontrado.");
         return false;

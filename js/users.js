@@ -1,7 +1,7 @@
 import { Store } from "./store.js";
 import { Auth } from "./auth.js";
 import { hashPassword } from "./utils.js";
-import { generatePerformancePDF, collectUserReportData, generateUserReportPDF, exportUserReportCSV } from "./report.js";
+import { generatePerformancePDF, collectUserReportData, generateUserReportPDF, exportUserReportCSV, fetchAllUserLogsFromSupabase } from "./report.js";
 import { Toast } from "./toast.js";
 
 // Paleta de cores premium para cada cargo
@@ -1360,19 +1360,22 @@ export const Users = {
 
         const btnCsv = document.getElementById("btn-export-user-report-csv");
         if (btnCsv) {
-            btnCsv.addEventListener("click", () => {
+            btnCsv.addEventListener("click", async () => {
                 const email = userSel?.value;
                 if (!email) {
                     alert("Selecione um usuário para exportar.");
                     return;
                 }
                 const opts = this.getReportGeneratorOptions();
+                btnCsv.disabled = true;
                 try {
-                    exportUserReportCSV(email, opts);
+                    await exportUserReportCSV(email, opts);
                     if (Toast && Toast.show) Toast.show("Planilha CSV exportada com sucesso!", "success");
                 } catch (e) {
                     console.error("Erro ao exportar CSV:", e);
                     alert("Erro ao exportar CSV: " + (e.message || e));
+                } finally {
+                    btnCsv.disabled = false;
                 }
             });
         }
@@ -1439,13 +1442,23 @@ export const Users = {
         }
     },
 
-    updateReportPreview() {
+    _reportLogsCache: {},
+
+    async updateReportPreview() {
         const email = document.getElementById("report-user-select")?.value;
         const grid = document.getElementById("report-live-preview-grid");
         const badge = document.getElementById("report-preview-period-badge");
         if (!email || !grid) return;
 
-        const opts = this.getReportGeneratorOptions();
+        const emailKey = email.toLowerCase().trim();
+        let remoteLogs = this._reportLogsCache[emailKey];
+        if (!remoteLogs) {
+            grid.innerHTML = `<div style="grid-column: 1 / -1; font-size: 12px; color: var(--text-muted); padding: 12px 0;">⏳ Carregando histórico completo de acessos e interações do Supabase...</div>`;
+            remoteLogs = await fetchAllUserLogsFromSupabase(email);
+            this._reportLogsCache[emailKey] = remoteLogs;
+        }
+
+        const opts = { ...this.getReportGeneratorOptions(), remoteLogs };
         const data = collectUserReportData(email, opts);
         if (!data) {
             grid.innerHTML = `<div style="grid-column: 1 / -1; font-size: 12px; color: var(--text-muted);">Selecione um usuário válido.</div>`;

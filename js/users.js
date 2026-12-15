@@ -279,27 +279,27 @@ export const Users = {
             
             // Coluna de Nome / Perfil
             const tdProfile = document.createElement("td");
-            tdProfile.style.cssText = "padding: 14px 16px;";
+            tdProfile.style.cssText = "padding: 10px 10px;";
             tdProfile.innerHTML = `
-                <div style="display: flex; align-items: center; gap: 12px;">
+                <div style="display: flex; align-items: center; gap: 10px;">
                     <div style="position: relative;">
                         <div style="
-                            width: 38px; height: 38px; border-radius: 12px;
+                            width: 34px; height: 34px; border-radius: 10px;
                             background: ${avatarGrad};
                             display: flex; align-items: center; justify-content: center;
-                            font-size: 13px; font-weight: 800; color: #fff;
+                            font-size: 12px; font-weight: 800; color: #fff;
                             flex-shrink: 0; letter-spacing: 0.5px;
                             box-shadow: 0 2px 8px rgba(0,0,0,0.15);
                         ">${avatarText}</div>
                         <span style="
                             position: absolute; bottom: -2px; right: -2px;
-                            width: 10px; height: 10px; border-radius: 50%;
+                            width: 9px; height: 9px; border-radius: 50%;
                             background: ${presence.status === 'online' ? '#10b981' : presence.status === 'away' ? '#f59e0b' : '#94a3b8'};
                             border: 2px solid var(--bg-card, #fff);
                         "></span>
                     </div>
                     <div>
-                        <span style="font-weight: 700; font-size: 13.5px; color: var(--text-primary); display: block; max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${user.name}">${user.name}</span>
+                        <span style="font-weight: 700; font-size: 13px; color: var(--text-primary); display: block; max-width: 165px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${user.name}">${user.name}</span>
                         ${isSelf ? '<span style="font-size: 10px; color: var(--primary); font-weight: 700; background: rgba(99,102,241,0.12); border: 1px solid rgba(99,102,241,0.25); padding: 1px 6px; border-radius: 4px;">Você (Atual)</span>' : ''}
                     </div>
                 </div>
@@ -308,13 +308,13 @@ export const Users = {
 
             // Coluna de E-mail
             const tdEmail = document.createElement("td");
-            tdEmail.style.cssText = "padding: 14px 16px;";
-            tdEmail.innerHTML = `<span style="font-size: 12.5px; color: var(--text-secondary); font-family: monospace; display: block; max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${user.email}">${user.email}</span>`;
+            tdEmail.style.cssText = "padding: 10px 10px;";
+            tdEmail.innerHTML = `<span style="font-size: 12px; color: var(--text-secondary); font-family: monospace; display: block; max-width: 175px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${user.email}">${user.email}</span>`;
             tr.appendChild(tdEmail);
 
             // Coluna de Cargo
             const tdRole = document.createElement("td");
-            tdRole.style.cssText = "padding: 14px 16px;";
+            tdRole.style.cssText = "padding: 10px 10px;";
             tdRole.innerHTML = `
                 <span style="
                     display: inline-flex; align-items: center; gap: 5px;
@@ -330,7 +330,7 @@ export const Users = {
 
             // Coluna de Empresa Acesso
             const tdCompanyAccess = document.createElement("td");
-            tdCompanyAccess.style.cssText = "padding: 14px 16px;";
+            tdCompanyAccess.style.cssText = "padding: 10px 10px;";
             const userCompany = user.companyAccess || "Ambas";
             let companyColor = "var(--text-secondary)";
             let companyBg = "rgba(0,0,0,0.05)";
@@ -348,7 +348,7 @@ export const Users = {
 
             // Coluna de Status da Conta
             const tdStatus = document.createElement("td");
-            tdStatus.style.cssText = "padding: 14px 16px;";
+            tdStatus.style.cssText = "padding: 10px 10px;";
             const statusBtn = document.createElement("button");
             statusBtn.title = isActive ? "Clique para desativar acesso" : "Clique para ativar acesso";
             statusBtn.disabled = isSelf;
@@ -379,7 +379,7 @@ export const Users = {
 
             // Coluna de Presença & Último Login (COM STATUS AO VIVO)
             const tdLastLogin = document.createElement("td");
-            tdLastLogin.style.cssText = "padding: 14px 16px;";
+            tdLastLogin.style.cssText = "padding: 10px 10px; white-space: nowrap;";
             tdLastLogin.innerHTML = `
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     ${presence.badge}
@@ -390,16 +390,16 @@ export const Users = {
 
             // Coluna de Leads Ativos
             const tdLeads = document.createElement("td");
-            tdLeads.style.cssText = "padding: 14px 16px;";
+            tdLeads.style.cssText = "padding: 10px 10px; white-space: nowrap;";
             tdLeads.innerHTML = `
-                <div style="display: flex; align-items: center; gap: 6px;">
+                <div style="display: flex; align-items: center; gap: 5px;">
                     <span style="
-                        font-weight: 700; font-size: 15px; color: var(--text-primary);
+                        font-weight: 700; font-size: 14px; color: var(--text-primary);
                     ">${workedLeads}</span>
                     <span style="font-size: 11px; color: var(--text-muted);">lead${workedLeads !== 1 ? "s" : ""}</span>
                     ${workedLeads > 0 ? `
                     <div style="
-                        width: 50px; height: 4px; background: var(--bg-body); border-radius: 2px; overflow: hidden;
+                        width: 32px; height: 4px; background: var(--bg-body); border-radius: 2px; overflow: hidden;
                     ">
                         <div style="height: 100%; width: ${Math.min(workedLeads * 10, 100)}%; background: var(--primary); border-radius: 2px;"></div>
                     </div>` : ""}
@@ -417,12 +417,12 @@ export const Users = {
                 }
             };
 
-            // Coluna de Ações
+            // Coluna de Ações (Fixa à direita para ficar sempre visível)
             const tdActions = document.createElement("td");
-            tdActions.style.cssText = "padding: 14px 20px 14px 16px; text-align: right; min-width: 130px; white-space: nowrap;";
+            tdActions.style.cssText = "padding: 10px 14px; text-align: right; min-width: 195px; white-space: nowrap; position: sticky; right: 0; z-index: 2; background: var(--bg-card, var(--bg-surface, #fff)); box-shadow: -4px 0 10px rgba(0,0,0,0.04);";
             
             const actionsDiv = document.createElement("div");
-            actionsDiv.style.cssText = "display: flex; gap: 8px; justify-content: flex-end; align-items: center;";
+            actionsDiv.style.cssText = "display: flex; gap: 6px; justify-content: flex-end; align-items: center;";
 
             // Botão Editar Destacado (Principal)
             const editBtn = document.createElement("button");

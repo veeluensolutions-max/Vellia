@@ -5003,7 +5003,11 @@ Condições de pagamento:
                             <h2 style="font-size: 20px; font-weight: 800; color: var(--text-primary); margin: 0;">👥 Controle de Usuários</h2>
                             <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">Gerencie a equipe, permissões e segurança de acesso</p>
                         </div>
-                        <div style="display: flex; gap: 10px; align-items: center;">
+                        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                            <button id="btn-open-user-report-generator" class="btn btn-secondary" style="display: flex; align-items: center; gap: 8px; padding: 10px 14px; height: 38px; font-weight: 700; color: var(--primary); border-color: rgba(99,102,241,0.35); background: rgba(99,102,241,0.08);" title="Abrir Gerador Completo de Relatórios por Usuário">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                                <span>Gerar Relatório</span>
+                            </button>
                             <button id="btn-refresh-users" class="btn btn-secondary" style="display: flex; align-items: center; gap: 8px; padding: 10px 14px; height: 38px; font-weight: 600;" title="Atualizar e sincronizar usuários da nuvem">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
                                 <span>Sincronizar</span>
@@ -8866,6 +8870,106 @@ Condições de pagamento:
         <div style="padding: 14px 24px; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; background: var(--bg-app);">
             <span style="font-size: 11px; color: var(--text-muted);">Rastreabilidade em tempo real • Supabase Sync</span>
             <button type="button" class="btn btn-primary" onclick="window.closeLogDetailModal()" style="padding: 7px 18px; font-size: 12.5px;">Fechar</button>
+        </div>
+    </div>
+
+    <!-- ==========================================================================
+         MODAL: GERADOR COMPLETO DE RELATÓRIOS POR USUÁRIO
+         ========================================================================== -->
+    <div id="user-report-modal-overlay" class="modal-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.65); z-index: 2720; backdrop-filter: blur(6px);"></div>
+    <div id="user-report-modal" class="modal" style="display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2730; max-width: 780px; width: 94%; max-height: 90vh; background: var(--bg-surface); border-radius: 18px; box-shadow: 0 25px 60px rgba(0,0,0,0.35); border: 1px solid var(--border-color); flex-direction: column; overflow: hidden;">
+        <div style="padding: 18px 24px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; background: var(--bg-surface);">
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <div style="width: 38px; height: 38px; border-radius: 10px; background: rgba(37,99,235,0.12); color: var(--primary); display: flex; align-items: center; justify-content: center;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                </div>
+                <div>
+                    <h3 style="margin: 0; font-size: 16px; font-weight: 800; color: var(--text-primary);">Gerador de Relatórios por Usuário</h3>
+                    <span style="font-size: 11.5px; color: var(--text-muted);">Atividades, interações, cadastros de leads, propostas, acessos e vendas</span>
+                </div>
+            </div>
+            <button type="button" id="btn-close-user-report-modal" style="background: none; border: none; font-size: 24px; cursor: pointer; color: var(--text-muted); padding: 4px 8px; border-radius: 8px; line-height: 1;">&times;</button>
+        </div>
+
+        <div style="padding: 20px 24px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 16px;">
+            <!-- Filtros Principais -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
+                <div class="form-group" style="margin: 0;">
+                    <label for="report-user-select" style="font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 5px; display: block;">Colaborador / Usuário</label>
+                    <select id="report-user-select" class="form-control" style="width: 100%; height: 38px; border-radius: 8px;"></select>
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label for="report-period-select" style="font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 5px; display: block;">Período de Análise</label>
+                    <select id="report-period-select" class="form-control" style="width: 100%; height: 38px; border-radius: 8px;">
+                        <option value="today">Hoje</option>
+                        <option value="7days">Últimos 7 dias</option>
+                        <option value="month" selected>Este Mês</option>
+                        <option value="30days">Últimos 30 dias</option>
+                        <option value="quarter">Este Trimestre</option>
+                        <option value="year">Este Ano</option>
+                        <option value="all">Todo o Período</option>
+                        <option value="custom">Personalizado...</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label for="report-workspace-select" style="font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 5px; display: block;">Empresa / Workspace</label>
+                    <select id="report-workspace-select" class="form-control" style="width: 100%; height: 38px; border-radius: 8px;">
+                        <option value="Todas">Todas as Empresas</option>
+                        <option value="Veeluen Solutions">Veeluen Solutions</option>
+                        <option value="Excelência Ambiental">Excelência Ambiental</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Datas Personalizadas (oculto por padrão) -->
+            <div id="report-custom-dates-row" style="display: none; grid-template-columns: 1fr 1fr; gap: 12px; background: var(--bg-app); padding: 12px; border-radius: 10px; border: 1px solid var(--border-color);">
+                <div class="form-group" style="margin: 0;">
+                    <label for="report-date-start" style="font-size: 11.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px; display: block;">Data Inicial</label>
+                    <input type="date" id="report-date-start" class="form-control" style="width: 100%; height: 36px; border-radius: 8px;">
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label for="report-date-end" style="font-size: 11.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px; display: block;">Data Final</label>
+                    <input type="date" id="report-date-end" class="form-control" style="width: 100%; height: 36px; border-radius: 8px;">
+                </div>
+            </div>
+
+            <!-- Seções a Incluir no Relatório -->
+            <div style="background: var(--bg-app); padding: 14px; border-radius: 12px; border: 1px solid var(--border-color);">
+                <div style="font-size: 12px; font-weight: 700; color: var(--text-primary); margin-bottom: 10px;">Seções Incluídas no Relatório</div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; font-size: 12.5px; color: var(--text-secondary);">
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;"><input type="checkbox" id="rep-sec-summary" checked> Resumo Executivo & KPIs</label>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;"><input type="checkbox" id="rep-sec-sales" checked> Propostas Geradas & Vendas</label>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;"><input type="checkbox" id="rep-sec-leads" checked> Cadastros de Leads</label>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;"><input type="checkbox" id="rep-sec-interactions" checked> Interações Realizadas</label>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;"><input type="checkbox" id="rep-sec-tasks" checked> Atividades & Tarefas Feitas</label>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;"><input type="checkbox" id="rep-sec-access" checked> Acessos (Logins) & Auditoria</label>
+                </div>
+            </div>
+
+            <!-- Pré-visualização ao vivo dos indicadores -->
+            <div>
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                    <span style="font-size: 12px; font-weight: 700; color: var(--text-primary);">Pré-visualização Instantânea do Período</span>
+                    <span id="report-preview-period-badge" style="font-size: 11px; font-weight: 600; color: var(--primary); background: rgba(99,102,241,0.1); padding: 2px 8px; border-radius: 6px;">Este Mês</span>
+                </div>
+                <div id="report-live-preview-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
+                    <!-- Preenchido dinamicamente por js/users.js -->
+                </div>
+            </div>
+        </div>
+
+        <div style="padding: 14px 24px; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; background: var(--bg-app); flex-wrap: wrap; gap: 10px;">
+            <button type="button" id="btn-cancel-user-report" class="btn btn-secondary" style="height: 38px; padding: 0 16px;">Cancelar</button>
+            <div style="display: flex; gap: 10px; align-items: center;">
+                <button type="button" id="btn-export-user-report-csv" class="btn btn-secondary" style="height: 38px; padding: 0 16px; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: #15803d; border-color: rgba(22,163,74,0.35); background: rgba(22,163,74,0.08);">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    Exportar Excel (CSV)
+                </button>
+                <button type="button" id="btn-generate-user-report-pdf" class="btn btn-primary" style="height: 38px; padding: 0 18px; display: inline-flex; align-items: center; gap: 6px; font-weight: 700;">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    Gerar Relatório PDF
+                </button>
+            </div>
         </div>
     </div>
 

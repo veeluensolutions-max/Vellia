@@ -1,7 +1,7 @@
 import { Store } from "./store.js";
 import { Auth } from "./auth.js";
 import { hashPassword } from "./utils.js";
-import { generatePerformancePDF } from "./report.js";
+import { generatePerformancePDF, collectUserReportData, generateUserReportPDF, exportUserReportCSV } from "./report.js";
 import { Toast } from "./toast.js";
 
 // Paleta de cores premium para cada cargo
@@ -475,9 +475,9 @@ export const Users = {
             };
             actionsDiv.appendChild(resetBtn);
 
-            // Botão Relatório PDF
+            // Botão Relatório Completo
             const reportBtn = document.createElement("button");
-            reportBtn.title = "Gerar Relatório de Desempenho (PDF)";
+            reportBtn.title = "Gerador de Relatório Completo (PDF / Excel)";
             reportBtn.className = "user-action-btn";
             reportBtn.style.cssText = `
                 width: 32px; height: 32px; border-radius: 8px; border: 1px solid rgba(59, 130, 246, 0.3);
@@ -488,10 +488,7 @@ export const Users = {
             reportBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>`;
             reportBtn.onclick = (e) => {
                 e.stopPropagation();
-                reportBtn.disabled = true;
-                reportBtn.style.opacity = "0.5";
-                try { generatePerformancePDF(user.email); } catch(e) { alert("Erro ao gerar PDF: " + e.message); }
-                setTimeout(() => { reportBtn.disabled = false; reportBtn.style.opacity = "1"; }, 1500);
+                this.openReportGeneratorModal(user.email);
             };
             actionsDiv.appendChild(reportBtn);
 
@@ -843,8 +840,9 @@ export const Users = {
             }
         });
 
-        // Inicializar listeners de alteração de senha
+        // Inicializar listeners de alteração de senha e gerador de relatórios
         this.initChangePassword();
+        this.initReportGeneratorEvents();
     },
 
     openEditModal(id) {
@@ -1255,10 +1253,8 @@ export const Users = {
             const btnPdf = document.getElementById("btn-user-detail-pdf");
             if (btnPdf) {
                 btnPdf.onclick = () => {
-                    btnPdf.disabled = true;
-                    btnPdf.style.opacity = "0.5";
-                    try { generatePerformancePDF(user.email); } catch(e) { alert("Erro ao gerar PDF: " + e.message); }
-                    setTimeout(() => { btnPdf.disabled = false; btnPdf.style.opacity = "1"; }, 1500);
+                    this.closeUserDetailsModal();
+                    this.openReportGeneratorModal(user.email);
                 };
             }
 
@@ -1293,9 +1289,193 @@ export const Users = {
             modal.style.display = "none";
             modal.classList.remove("open");
         }
+    },
+
+    // =========================================================================
+    // GERADOR COMPLETO DE RELATÓRIOS POR USUÁRIO
+    // =========================================================================
+    _reportEventsBound: false,
+
+    initReportGeneratorEvents() {
+        if (this._reportEventsBound) return;
+        this._reportEventsBound = true;
+
+        const btnOpen = document.getElementById("btn-open-user-report-generator");
+        if (btnOpen) {
+            btnOpen.addEventListener("click", () => this.openReportGeneratorModal());
+        }
+
+        const btnClose = document.getElementById("btn-close-user-report-modal");
+        const btnCancel = document.getElementById("btn-cancel-user-report");
+        const overlay = document.getElementById("user-report-modal-overlay");
+
+        if (btnClose) btnClose.addEventListener("click", () => this.closeReportGeneratorModal());
+        if (btnCancel) btnCancel.addEventListener("click", () => this.closeReportGeneratorModal());
+        if (overlay) overlay.addEventListener("click", () => this.closeReportGeneratorModal());
+
+        const userSel = document.getElementById("report-user-select");
+        const periodSel = document.getElementById("report-period-select");
+        const wsSel = document.getElementById("report-workspace-select");
+        const startInp = document.getElementById("report-date-start");
+        const endInp = document.getElementById("report-date-end");
+        const customDatesRow = document.getElementById("report-custom-dates-row");
+
+        const refreshPreview = () => {
+            if (customDatesRow && periodSel) {
+                customDatesRow.style.display = periodSel.value === "custom" ? "grid" : "none";
+            }
+            this.updateReportPreview();
+        };
+
+        if (userSel) userSel.addEventListener("change", refreshPreview);
+        if (periodSel) periodSel.addEventListener("change", refreshPreview);
+        if (wsSel) wsSel.addEventListener("change", refreshPreview);
+        if (startInp) startInp.addEventListener("change", refreshPreview);
+        if (endInp) endInp.addEventListener("change", refreshPreview);
+
+        const btnPdf = document.getElementById("btn-generate-user-report-pdf");
+        if (btnPdf) {
+            btnPdf.addEventListener("click", async () => {
+                const email = userSel?.value;
+                if (!email) {
+                    alert("Selecione um usuário para gerar o relatório.");
+                    return;
+                }
+                const opts = this.getReportGeneratorOptions();
+                btnPdf.disabled = true;
+                const origHtml = btnPdf.innerHTML;
+                btnPdf.innerHTML = "<span>⏳ Gerando PDF...</span>";
+                try {
+                    await generateUserReportPDF(email, opts);
+                    if (Toast && Toast.show) Toast.show("Relatório PDF gerado com sucesso!", "success");
+                } catch (e) {
+                    console.error("Erro ao gerar PDF:", e);
+                    alert("Erro ao gerar PDF: " + (e.message || e));
+                } finally {
+                    btnPdf.disabled = false;
+                    btnPdf.innerHTML = origHtml;
+                }
+            });
+        }
+
+        const btnCsv = document.getElementById("btn-export-user-report-csv");
+        if (btnCsv) {
+            btnCsv.addEventListener("click", () => {
+                const email = userSel?.value;
+                if (!email) {
+                    alert("Selecione um usuário para exportar.");
+                    return;
+                }
+                const opts = this.getReportGeneratorOptions();
+                try {
+                    exportUserReportCSV(email, opts);
+                    if (Toast && Toast.show) Toast.show("Planilha CSV exportada com sucesso!", "success");
+                } catch (e) {
+                    console.error("Erro ao exportar CSV:", e);
+                    alert("Erro ao exportar CSV: " + (e.message || e));
+                }
+            });
+        }
+    },
+
+    getReportGeneratorOptions() {
+        return {
+            period: document.getElementById("report-period-select")?.value || "month",
+            startDate: document.getElementById("report-date-start")?.value || null,
+            endDate: document.getElementById("report-date-end")?.value || null,
+            workspace: document.getElementById("report-workspace-select")?.value || "Todas",
+            sections: {
+                summary: document.getElementById("rep-sec-summary")?.checked ?? true,
+                sales: document.getElementById("rep-sec-sales")?.checked ?? true,
+                leads: document.getElementById("rep-sec-leads")?.checked ?? true,
+                interactions: document.getElementById("rep-sec-interactions")?.checked ?? true,
+                tasks: document.getElementById("rep-sec-tasks")?.checked ?? true,
+                access: document.getElementById("rep-sec-access")?.checked ?? true
+            }
+        };
+    },
+
+    openReportGeneratorModal(preselectedEmail = null) {
+        this.initReportGeneratorEvents();
+
+        const overlay = document.getElementById("user-report-modal-overlay");
+        const modal = document.getElementById("user-report-modal");
+        const userSel = document.getElementById("report-user-select");
+
+        if (!overlay || !modal || !userSel) return;
+
+        // Popular lista de usuários
+        const users = Store.getUsers().filter(u => u && u.email && u.role !== "system" && !u.email.toLowerCase().includes("config@"));
+        userSel.innerHTML = users.map(u => `<option value="${u.email}">${u.name} (${u.email})</option>`).join("");
+
+        if (preselectedEmail) {
+            const match = users.find(u => u.email.toLowerCase() === preselectedEmail.toLowerCase());
+            if (match) userSel.value = match.email;
+        }
+
+        // Configurar datas padrão caso o usuário escolha personalizado
+        const now = new Date();
+        const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().substring(0, 10);
+        const today = now.toISOString().substring(0, 10);
+        const startInp = document.getElementById("report-date-start");
+        const endInp = document.getElementById("report-date-end");
+        if (startInp && !startInp.value) startInp.value = firstDay;
+        if (endInp && !endInp.value) endInp.value = today;
+
+        this.updateReportPreview();
+
+        overlay.style.display = "block";
+        modal.style.display = "flex";
+        modal.classList.add("open");
+    },
+
+    closeReportGeneratorModal() {
+        const overlay = document.getElementById("user-report-modal-overlay");
+        const modal = document.getElementById("user-report-modal");
+        if (overlay) overlay.style.display = "none";
+        if (modal) {
+            modal.style.display = "none";
+            modal.classList.remove("open");
+        }
+    },
+
+    updateReportPreview() {
+        const email = document.getElementById("report-user-select")?.value;
+        const grid = document.getElementById("report-live-preview-grid");
+        const badge = document.getElementById("report-preview-period-badge");
+        if (!email || !grid) return;
+
+        const opts = this.getReportGeneratorOptions();
+        const data = collectUserReportData(email, opts);
+        if (!data) {
+            grid.innerHTML = `<div style="grid-column: 1 / -1; font-size: 12px; color: var(--text-muted);">Selecione um usuário válido.</div>`;
+            return;
+        }
+
+        if (badge) badge.textContent = data.period.label;
+
+        const fmtBRL = (v) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(v || 0);
+
+        const cards = [
+            { label: "Vendas Fechadas", value: fmtBRL(data.kpis.totalRevenue), sub: `${data.kpis.wonCount} negócio(s)`, color: "#10b981" },
+            { label: "Propostas Geradas", value: data.kpis.proposalsCount, sub: `${data.kpis.conversionRate}% conversão`, color: "#2563eb" },
+            { label: "Cadastros de Leads", value: data.kpis.leadsCreatedPeriod, sub: `Carteira: ${data.kpis.totalLeadsWallet}`, color: "#7c3aed" },
+            { label: "Interações Feitas", value: data.kpis.interactionsCount, sub: "WhatsApp / Ligações", color: "#d97706" },
+            { label: "Atividades / Tarefas", value: `${data.kpis.tasksDone}/${data.kpis.tasksTotal}`, sub: `${data.kpis.tasksPending} pendentes`, color: "#0284c7" },
+            { label: "Acessos (Logins)", value: data.kpis.loginsCount, sub: `${data.kpis.totalAuditActions} ações em log`, color: "#475569" }
+        ];
+
+        grid.innerHTML = cards.map(c => `
+            <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 10px 12px;">
+                <div style="font-size: 10.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">${c.label}</div>
+                <div style="font-size: 17px; font-weight: 800; color: ${c.color}; margin: 2px 0;">${c.value}</div>
+                <div style="font-size: 11px; color: var(--text-secondary);">${c.sub}</div>
+            </div>
+        `).join("");
     }
 };
 
 window.UsersModuleOpenDetails = (id) => Users.openUserDetailsModal(id);
+window.UsersModuleOpenReport = (email) => Users.openReportGeneratorModal(email);
 window.Users = Users;
 

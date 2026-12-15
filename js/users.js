@@ -1504,8 +1504,6 @@ export const Users = {
 
         if (badge) badge.textContent = data.period.label;
 
-        const fmtBRL = (v) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(v || 0);
-
         const cards = [
             { label: "Vendas Fechadas", value: fmtBRL(data.kpis.totalRevenue), sub: `${data.kpis.wonCount} negócio(s)`, color: "#10b981" },
             { label: "Propostas Geradas", value: data.kpis.proposalsCount, sub: `${data.kpis.conversionRate}% conversão`, color: "#2563eb" },

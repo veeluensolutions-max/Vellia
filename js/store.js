@@ -1137,6 +1137,149 @@ export const Store = {
         return { distributed: updated.length, breakdown };
     },
 
+    findDuplicateLeads(workspaceFilter = null) {
+        const activeWs = workspaceFilter || localStorage.getItem("activeCompany") || "Veeluen Solutions";
+        const leads = this.getAllLeadsRaw().filter(l =>
+            l && !l.deleted_at && (activeWs === "Todas" || (l.workspace || "Veeluen Solutions") === activeWs)
+        );
+
+        const cleanPhone = (p) => {
+            const d = String(p || "").replace(/\D/g, "");
+            return d.length >= 10 ? d.slice(-10) : "";
+        };
+        const cleanCnpj = (c) => {
+            const d = String(c || "").replace(/\D/g, "");
+            return d.length === 14 ? d : "";
+        };
+        const cleanEmail = (e) => {
+            const v = String(e || "").toLowerCase().trim();
+            return v.includes("@") ? v : "";
+        };
+
+        const seenIds = new Set();
+        const groups = [];
+        const byKey = new Map();
+
+        leads.forEach(lead => {
+            const keys = [];
+            const cnpj = cleanCnpj(lead.cnpj);
+            const email = cleanEmail(lead.email);
+            const phone = cleanPhone(lead.whatsapp || lead.phone);
+            if (cnpj) keys.push({ k: `cnpj:${cnpj}`, reason: `CNPJ ${lead.cnpj}` });
+            if (email) keys.push({ k: `email:${email}`, reason: `E-mail ${email}` });
+            if (phone) keys.push({ k: `phone:${phone}`, reason: `Telefone` });
+
+            for (const { k, reason } of keys) {
+                if (!byKey.has(k)) byKey.set(k, { reason, items: [] });
+                byKey.get(k).items.push(lead);
+            }
+        });
+
+        for (const [, entry] of byKey.entries()) {
+            const uniqueItems = entry.items.filter(l => !seenIds.has(String(l.id)));
+            if (uniqueItems.length > 1) {
+                // Escolher o lead principal: mais interações > mais campos preenchidos > mais antigo
+                uniqueItems.sort((a, b) => {
+                    const intDiff = (b.interactions?.length || 0) - (a.interactions?.length || 0);
+                    if (intDiff !== 0) return intDiff;
+                    return getLeadTimestamp(a) - getLeadTimestamp(b);
+                });
+                const [primary, ...duplicates] = uniqueItems;
+                uniqueItems.forEach(l => seenIds.add(String(l.id)));
+                groups.push({ reason: entry.reason, primary, duplicates });
+            }
+        }
+
+        return groups;
+    },
+
+    mergeDuplicateLeads(userEmail = "admin@vellia.com", workspaceFilter = null) {
+        const groups = this.findDuplicateLeads(workspaceFilter);
+        if (groups.length === 0) {
+            return { groupsMerged: 0, leadsRemoved: 0, proposalsRelinked: 0 };
+        }
+
+        const allLeads = this.getAllLeadsRaw();
+        const allProposals = this.getProposalsRaw ? this.getProposalsRaw() : this.getProposals();
+        const nowIso = new Date().toISOString();
+
+        let leadsRemoved = 0;
+        let proposalsRelinked = 0;
+        const mergeFields = ["cnpj", "contact", "role", "phone", "whatsapp", "email", "city", "state", "segment", "source", "phone2", "email2"];
+
+        groups.forEach(group => {
+            const primary = allLeads.find(l => l && String(l.id) === String(group.primary.id));
+            if (!primary) return;
+
+            primary.interactions = Array.isArray(primary.interactions) ? [...primary.interactions] : [];
+            const seenIntKeys = new Set(primary.interactions.map(i => i.id || `${i.timestamp}_${i.description}`));
+
+            group.duplicates.forEach(dupRef => {
+                const dup = allLeads.find(l => l && String(l.id) === String(dupRef.id));
+                if (!dup) return;
+
+                // 1. Preencher campos vazios no lead principal
+                mergeFields.forEach(f => {
+                    if (!primary[f] && dup[f]) primary[f] = dup[f];
+                });
+                if (dup.notes && dup.notes !== primary.notes) {
+                    primary.notes = primary.notes ? `${primary.notes}\n[Unificado]: ${dup.notes}` : dup.notes;
+                }
+
+                // 2. Mesclar interações sem duplicar
+                if (Array.isArray(dup.interactions)) {
+                    dup.interactions.forEach(int => {
+                        const key = int.id || `${int.timestamp}_${int.description}`;
+                        if (!seenIntKeys.has(key)) {
+                            seenIntKeys.add(key);
+                            primary.interactions.push(int);
+                        }
+                    });
+                }
+
+                // 3. Reatribuir propostas vinculadas ao lead duplicado para o principal
+                allProposals.forEach(p => {
+                    if (p && String(p.leadId) === String(dup.id)) {
+                        p.leadId = primary.id;
+                        proposalsRelinked++;
+                        upsertSupabase("comercial_proposals", encodeProposalForSupabase(p));
+                    }
+                });
+
+                // 4. Mover duplicado para lixeira (soft-delete seguro)
+                dup.deleted_at = nowIso;
+                dup.deleted_by = userEmail;
+                dup._lastModified = Date.now();
+                upsertSupabase("comercial_leads", encodeLeadForSupabase(dup));
+                leadsRemoved++;
+            });
+
+            primary.interactions.push({
+                id: "merge_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
+                type: "Observação",
+                description: `🧹 ${group.duplicates.length} cadastro(s) duplicado(s) unificado(s) neste lead (${group.reason}) por ${userEmail}.`,
+                timestamp: nowIso,
+                userEmail
+            });
+            primary._lastModified = Date.now();
+            upsertSupabase("comercial_leads", encodeLeadForSupabase(primary));
+        });
+
+        MemoryCache.set("comercial_leads", allLeads);
+        if (proposalsRelinked > 0) {
+            MemoryCache.set("comercial_proposals", allProposals);
+        }
+
+        this.addLog(
+            userEmail,
+            "LEADS_DEDUPLICATED",
+            `Limpeza de base executada: ${groups.length} grupo(s) unificado(s), ${leadsRemoved} duplicado(s) removido(s) e ${proposalsRelinked} proposta(s) preservada(s).`,
+            "SUCCESS"
+        );
+        window.dispatchEvent(new CustomEvent("vellia:leadUpdated"));
+        return { groupsMerged: groups.length, leadsRemoved, proposalsRelinked };
+    },
+
     deleteLead(leadId) {
         // Mantido para compatibilidade retroativa - agora chama purgeLeads
         const allLeads = this.getAllLeadsRaw().filter(l => l.id !== leadId);

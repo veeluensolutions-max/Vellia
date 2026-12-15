@@ -85,6 +85,16 @@ export const CRM = {
         const pendingCount = Store.getPendingUnassignedLeads ? Store.getPendingUnassignedLeads(activeWs).length : 0;
         if (badge) badge.textContent = String(pendingCount);
         btn.style.display = pendingCount > 0 ? "inline-flex" : "none";
+
+        // Atualizar também o botão de Unificar Duplicados
+        const btnDup = document.getElementById("btn-clean-duplicate-leads");
+        const badgeDup = document.getElementById("badge-duplicate-leads-count");
+        if (btnDup) {
+            const dupGroups = Store.findDuplicateLeads ? Store.findDuplicateLeads(activeWs) : [];
+            const totalDups = dupGroups.reduce((acc, g) => acc + g.duplicates.length, 0);
+            if (badgeDup) badgeDup.textContent = String(totalDups);
+            btnDup.style.display = totalDups > 0 ? "inline-flex" : "none";
+        }
     },
 
     bindEvents() {
@@ -135,6 +145,34 @@ export const CRM = {
                     .map(([email, qty]) => `${email.split("@")[0]}: +${qty}`)
                     .join(" | ");
                 Toast.show(`✅ ${result.distributed} lead(s) distribuído(s)! (${summary})`, "success");
+                this.renderLeadsTable();
+                this.updatePendingDistributionButton();
+            });
+        }
+
+        // Botão de Unificação e Limpeza de Leads Duplicados
+        const btnCleanDup = document.getElementById("btn-clean-duplicate-leads");
+        if (btnCleanDup) {
+            btnCleanDup.addEventListener("click", () => {
+                const cur = Auth.getCurrentUser();
+                const activeWs = localStorage.getItem("activeCompany") || "Veeluen Solutions";
+                const groups = Store.findDuplicateLeads ? Store.findDuplicateLeads(activeWs) : [];
+                const totalDups = groups.reduce((acc, g) => acc + g.duplicates.length, 0);
+                if (totalDups === 0) {
+                    Toast.show("Nenhum lead duplicado encontrado nesta empresa!", "info");
+                    this.updatePendingDistributionButton();
+                    return;
+                }
+                const ok = confirm(
+                    `Foram encontrados ${totalDups} cadastro(s) duplicado(s) em ${groups.length} grupo(s) na empresa "${activeWs}" (mesmo CNPJ, e-mail ou telefone).\n\nDeseja unificá-los agora? Todas as interações, observações e propostas serão preservadas no lead principal.`
+                );
+                if (!ok) return;
+
+                const res = Store.mergeDuplicateLeads(cur?.email || "admin@vellia.com", activeWs);
+                Toast.show(
+                    `🧹 Limpeza concluída! ${res.leadsRemoved} duplicado(s) unificado(s) em ${res.groupsMerged} grupo(s)${res.proposalsRelinked > 0 ? ` (${res.proposalsRelinked} proposta(s) preservada(s))` : ""}.`,
+                    "success"
+                );
                 this.renderLeadsTable();
                 this.updatePendingDistributionButton();
             });

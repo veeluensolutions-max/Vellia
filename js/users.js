@@ -1,7 +1,7 @@
 import { Store } from "./store.js";
 import { Auth } from "./auth.js";
 import { hashPassword } from "./utils.js";
-import { generatePerformancePDF, collectUserReportData, generateUserReportPDF, exportUserReportCSV, fetchAllUserLogsFromSupabase } from "./report.js";
+import { generatePerformancePDF, collectUserReportData, generateUserReportPDF, exportUserReportCSV, fetchAllUserLogsFromSupabase, fetchAllTeamLogsFromSupabase, collectTeamReportData, generateTeamReportPDF, exportTeamReportCSV } from "./report.js";
 import { Toast } from "./toast.js";
 
 // Paleta de cores premium para cada cargo
@@ -1346,7 +1346,11 @@ export const Users = {
                 const origHtml = btnPdf.innerHTML;
                 btnPdf.innerHTML = "<span>⏳ Gerando PDF...</span>";
                 try {
-                    await generateUserReportPDF(email, opts);
+                    if (email === "__ALL_TEAM__") {
+                        await generateTeamReportPDF({ ...opts, remoteLogs: this._reportLogsCache["__ALL_TEAM__"] });
+                    } else {
+                        await generateUserReportPDF(email, { ...opts, remoteLogs: this._reportLogsCache[email.toLowerCase().trim()] });
+                    }
                     if (Toast && Toast.show) Toast.show("Relatório PDF gerado com sucesso!", "success");
                 } catch (e) {
                     console.error("Erro ao gerar PDF:", e);
@@ -1369,7 +1373,11 @@ export const Users = {
                 const opts = this.getReportGeneratorOptions();
                 btnCsv.disabled = true;
                 try {
-                    await exportUserReportCSV(email, opts);
+                    if (email === "__ALL_TEAM__") {
+                        await exportTeamReportCSV({ ...opts, remoteLogs: this._reportLogsCache["__ALL_TEAM__"] });
+                    } else {
+                        await exportUserReportCSV(email, { ...opts, remoteLogs: this._reportLogsCache[email.toLowerCase().trim()] });
+                    }
                     if (Toast && Toast.show) Toast.show("Planilha CSV exportada com sucesso!", "success");
                 } catch (e) {
                     console.error("Erro ao exportar CSV:", e);
@@ -1407,13 +1415,16 @@ export const Users = {
 
         if (!overlay || !modal || !userSel) return;
 
-        // Popular lista de usuários
+        // Popular lista de usuários + opção comparativa de Toda a Equipe
         const users = Store.getUsers().filter(u => u && u.email && u.role !== "system" && !u.email.toLowerCase().includes("config@"));
-        userSel.innerHTML = users.map(u => `<option value="${u.email}">${u.name} (${u.email})</option>`).join("");
+        userSel.innerHTML = `<option value="__ALL_TEAM__">📊 TODA A EQUIPE (Relatório Comparativo & Ranking)</option>` +
+            users.map(u => `<option value="${u.email}">${u.name} (${u.email})</option>`).join("");
 
         if (preselectedEmail) {
             const match = users.find(u => u.email.toLowerCase() === preselectedEmail.toLowerCase());
             if (match) userSel.value = match.email;
+        } else {
+            userSel.value = "__ALL_TEAM__";
         }
 
         // Configurar datas padrão caso o usuário escolha personalizado
@@ -1450,15 +1461,41 @@ export const Users = {
         const badge = document.getElementById("report-preview-period-badge");
         if (!email || !grid) return;
 
-        const emailKey = email.toLowerCase().trim();
+        const emailKey = email === "__ALL_TEAM__" ? "__ALL_TEAM__" : email.toLowerCase().trim();
         let remoteLogs = this._reportLogsCache[emailKey];
         if (!remoteLogs) {
             grid.innerHTML = `<div style="grid-column: 1 / -1; font-size: 12px; color: var(--text-muted); padding: 12px 0;">⏳ Carregando histórico completo de acessos e interações do Supabase...</div>`;
-            remoteLogs = await fetchAllUserLogsFromSupabase(email);
+            remoteLogs = email === "__ALL_TEAM__"
+                ? await fetchAllTeamLogsFromSupabase()
+                : await fetchAllUserLogsFromSupabase(email);
             this._reportLogsCache[emailKey] = remoteLogs;
         }
 
         const opts = { ...this.getReportGeneratorOptions(), remoteLogs };
+        const fmtBRL = (v) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(v || 0);
+
+        if (email === "__ALL_TEAM__") {
+            const teamData = collectTeamReportData(opts);
+            if (badge) badge.textContent = `${teamData.period.label} • ${teamData.totals.usersCount} colaboradores`;
+            const t = teamData.totals;
+            const cards = [
+                { label: "Receita da Equipe", value: fmtBRL(t.totalRevenue), sub: `${t.wonCount} venda(s) fechada(s)`, color: "#10b981" },
+                { label: "Propostas Geradas", value: t.proposalsCount, sub: `${t.conversionRate}% conversão média`, color: "#2563eb" },
+                { label: "Cadastros de Leads", value: t.leadsCreatedPeriod, sub: `Carteira: ${t.totalLeadsWallet}`, color: "#7c3aed" },
+                { label: "Interações da Equipe", value: t.interactionsCount, sub: "WhatsApp / Ligações", color: "#d97706" },
+                { label: "Atividades / Tarefas", value: `${t.tasksDone}/${t.tasksTotal}`, sub: "Tarefas concluídas", color: "#0284c7" },
+                { label: "Acessos (Logins)", value: t.loginsCount, sub: `${t.totalAuditActions} ações em log`, color: "#475569" }
+            ];
+            grid.innerHTML = cards.map(c => `
+                <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 10px 12px;">
+                    <div style="font-size: 10.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">${c.label}</div>
+                    <div style="font-size: 17px; font-weight: 800; color: ${c.color}; margin: 2px 0;">${c.value}</div>
+                    <div style="font-size: 11px; color: var(--text-secondary);">${c.sub}</div>
+                </div>
+            `).join("");
+            return;
+        }
+
         const data = collectUserReportData(email, opts);
         if (!data) {
             grid.innerHTML = `<div style="grid-column: 1 / -1; font-size: 12px; color: var(--text-muted);">Selecione um usuário válido.</div>`;

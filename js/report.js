@@ -760,3 +760,336 @@ export async function exportUserReportCSV(userEmail, options = {}) {
 export async function generatePerformancePDF(userEmail) {
     return await generateUserReportPDF(userEmail, { period: "month" });
 }
+
+// ============================================================
+// RELATÓRIO COMPARATIVO DE EQUIPE (RANKING CONSOLIDADO)
+// ============================================================
+
+export async function fetchAllTeamLogsFromSupabase() {
+    const localLogs = Store.getLogs ? Store.getLogs() : [];
+    try {
+        const res = await fetch(
+            `${SUPABASE_URL}/rest/v1/comercial_logs?order=timestamp.desc&limit=3000`,
+            {
+                headers: {
+                    "apikey": SUPABASE_KEY,
+                    "Authorization": `Bearer ${SUPABASE_KEY}`
+                }
+            }
+        );
+        if (res.ok) {
+            const remoteLogs = await res.json();
+            if (Array.isArray(remoteLogs)) {
+                const map = new Map();
+                remoteLogs.forEach(lg => {
+                    const key = lg.id || `${lg.timestamp}_${lg.userEmail}_${lg.action}`;
+                    map.set(key, lg);
+                });
+                localLogs.forEach(lg => {
+                    const key = lg.id || `${lg.timestamp}_${lg.userEmail}_${lg.action}`;
+                    if (!map.has(key)) map.set(key, lg);
+                });
+                return Array.from(map.values()).sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+            }
+        }
+    } catch (e) {
+        console.warn("Fallback para logs locais no relatório de equipe:", e);
+    }
+    return localLogs;
+}
+
+export function collectTeamReportData(options = {}) {
+    const users = Store.getUsers().filter(u =>
+        u && u.email && u.role !== "system" && u.id !== "usr_meta_config" && !String(u.email).toLowerCase().includes("config@")
+    );
+
+    const { start, end, label: periodLabel } = getPeriodBounds(
+        options.period || "month",
+        options.startDate,
+        options.endDate
+    );
+
+    const members = users.map(u => collectUserReportData(u.email, options)).filter(Boolean);
+
+    // Ordenar ranking: Receita > Vendas > Propostas > Interações > Leads
+    members.sort((a, b) => {
+        if (b.kpis.totalRevenue !== a.kpis.totalRevenue) return b.kpis.totalRevenue - a.kpis.totalRevenue;
+        if (b.kpis.wonCount !== a.kpis.wonCount) return b.kpis.wonCount - a.kpis.wonCount;
+        if (b.kpis.proposalsCount !== a.kpis.proposalsCount) return b.kpis.proposalsCount - a.kpis.proposalsCount;
+        if (b.kpis.interactionsCount !== a.kpis.interactionsCount) return b.kpis.interactionsCount - a.kpis.interactionsCount;
+        return b.kpis.leadsCreatedPeriod - a.kpis.leadsCreatedPeriod;
+    });
+
+    const totals = {
+        usersCount: members.length,
+        totalRevenue: 0,
+        totalProposedValue: 0,
+        wonCount: 0,
+        lostCount: 0,
+        openCount: 0,
+        proposalsCount: 0,
+        leadsCreatedPeriod: 0,
+        totalLeadsWallet: 0,
+        interactionsCount: 0,
+        tasksDone: 0,
+        tasksTotal: 0,
+        loginsCount: 0,
+        totalAuditActions: 0
+    };
+
+    members.forEach(m => {
+        totals.totalRevenue += m.kpis.totalRevenue;
+        totals.totalProposedValue += m.kpis.totalProposedValue;
+        totals.wonCount += m.kpis.wonCount;
+        totals.lostCount += m.kpis.lostCount;
+        totals.openCount += m.kpis.openCount;
+        totals.proposalsCount += m.kpis.proposalsCount;
+        totals.leadsCreatedPeriod += m.kpis.leadsCreatedPeriod;
+        totals.totalLeadsWallet += m.kpis.totalLeadsWallet;
+        totals.interactionsCount += m.kpis.interactionsCount;
+        totals.tasksDone += m.kpis.tasksDone;
+        totals.tasksTotal += m.kpis.tasksTotal;
+        totals.loginsCount += m.kpis.loginsCount;
+        totals.totalAuditActions += m.kpis.totalAuditActions;
+    });
+
+    totals.conversionRate = pct(totals.wonCount, totals.proposalsCount);
+
+    // Destaques do Período
+    const topBy = (fn) => members.length > 0 ? [...members].sort((a, b) => fn(b) - fn(a))[0] : null;
+    const highlights = {
+        topRevenue: topBy(m => m.kpis.totalRevenue),
+        topInteractions: topBy(m => m.kpis.interactionsCount),
+        topLeads: topBy(m => m.kpis.leadsCreatedPeriod),
+        topLogins: topBy(m => m.kpis.loginsCount)
+    };
+
+    return {
+        period: {
+            key: options.period || "month",
+            label: periodLabel,
+            start,
+            end,
+            workspace: options.workspace || "Todas"
+        },
+        totals,
+        members,
+        highlights
+    };
+}
+
+export async function generateTeamReportPDF(options = {}) {
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+        if (window.LazyLoader) {
+            await window.LazyLoader.ensureJsPDF();
+        }
+    }
+    const jsPDFLib = window.jspdf;
+    if (!jsPDFLib || !jsPDFLib.jsPDF) {
+        alert("Biblioteca PDF não carregada. Recarregue a página e tente novamente.");
+        return false;
+    }
+
+    const remoteLogs = options.remoteLogs || await fetchAllTeamLogsFromSupabase();
+    const teamData = collectTeamReportData({ ...options, remoteLogs });
+
+    const { jsPDF } = jsPDFLib;
+    // Paisagem (A4 Landscape: 297 x 210mm) para caber todas as colunas comparativas confortavelmente
+    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    const pageW = 297;
+    const pageH = 210;
+    const now = new Date();
+
+    // CABEÇALHO EXECUTIVO
+    doc.setFillColor(...DARK_COLOR);
+    doc.rect(0, 0, pageW, 34, "F");
+
+    doc.setFillColor(...BRAND_COLOR);
+    doc.roundedRect(14, 7, 26, 20, 3, 3, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(...WHITE);
+    doc.text("Vellia", 16.5, 19);
+    doc.setFontSize(6);
+    doc.text("CRM", 31.5, 19);
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(15);
+    doc.setTextColor(...WHITE);
+    doc.text("Relatório Comparativo de Equipe & Ranking Comercial", 46, 15);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(148, 163, 184);
+    doc.text(`Período: ${teamData.period.label}   •   Empresa: ${teamData.period.workspace}   •   ${teamData.totals.usersCount} colaboradores   •   Gerado em ${fmtDateTime(now.toISOString())}`, 46, 23);
+
+    // 6 CARDS DE KPI CONSOLIDADO NO TOPO
+    let y = 40;
+    const gap = 3.5;
+    const cardW = (pageW - 28 - gap * 5) / 6;
+    const cardH = 23;
+
+    const t = teamData.totals;
+    drawKpiCard(doc, 14, y, cardW, cardH, "RECEITA TOTAL", fmtCurrency(t.totalRevenue), `${t.wonCount} venda(s) fechada(s)`, GREEN_COLOR);
+    drawKpiCard(doc, 14 + (cardW + gap) * 1, y, cardW, cardH, "PROPOSTAS", t.proposalsCount, `Conversão: ${t.conversionRate}%`, BRAND_COLOR);
+    drawKpiCard(doc, 14 + (cardW + gap) * 2, y, cardW, cardH, "CADASTROS LEADS", t.leadsCreatedPeriod, `Carteira: ${t.totalLeadsWallet}`, PURPLE_COLOR);
+    drawKpiCard(doc, 14 + (cardW + gap) * 3, y, cardW, cardH, "INTERAÇÕES", t.interactionsCount, "WhatsApp / Ligações", ORANGE_COLOR);
+    drawKpiCard(doc, 14 + (cardW + gap) * 4, y, cardW, cardH, "ATIVIDADES", `${t.tasksDone}/${t.tasksTotal}`, "Tarefas concluídas", DARK_COLOR);
+    drawKpiCard(doc, 14 + (cardW + gap) * 5, y, cardW, cardH, "ACESSOS (LOGINS)", t.loginsCount, `${t.totalAuditActions} ações em log`, DARK_COLOR);
+
+    y += cardH + 8;
+
+    // TABELA RANKING COMPARATIVO
+    doc.setFillColor(...BRAND_COLOR);
+    doc.rect(14, y, 3, 6, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10.5);
+    doc.setTextColor(...DARK_COLOR);
+    doc.text("Ranking Comparativo por Colaborador", 20, y + 4.5);
+    y += 9;
+
+    const rows = teamData.members.map((m, idx) => [
+        `${idx + 1}º`,
+        m.user.name || "—",
+        m.user.roleLabel || "—",
+        m.user.companyAccess || "Ambas",
+        m.kpis.loginsCount,
+        m.kpis.leadsCreatedPeriod,
+        m.kpis.interactionsCount,
+        `${m.kpis.tasksDone}/${m.kpis.tasksTotal}`,
+        m.kpis.proposalsCount,
+        m.kpis.wonCount,
+        `${m.kpis.conversionRate}%`,
+        fmtCurrency(m.kpis.totalRevenue)
+    ]);
+
+    rows.push([
+        "—",
+        "TOTAL CONSOLIDADO DA EQUIPE",
+        `${t.usersCount} usuários`,
+        teamData.period.workspace,
+        t.loginsCount,
+        t.leadsCreatedPeriod,
+        t.interactionsCount,
+        `${t.tasksDone}/${t.tasksTotal}`,
+        t.proposalsCount,
+        t.wonCount,
+        `${t.conversionRate}%`,
+        fmtCurrency(t.totalRevenue)
+    ]);
+
+    doc.autoTable({
+        startY: y,
+        head: [["#", "Colaborador", "Cargo", "Empresa", "Acessos", "Leads", "Interações", "Tarefas", "Propostas", "Vendas", "Conv.", "Receita (R$)"]],
+        body: rows,
+        styles: { fontSize: 7.8, cellPadding: 2.6, textColor: DARK_COLOR, overflow: "linebreak" },
+        headStyles: { fillColor: DARK_COLOR, textColor: WHITE, fontStyle: "bold" },
+        alternateRowStyles: { fillColor: LIGHT_BG },
+        columnStyles: {
+            0: { halign: "center", cellWidth: 10, fontStyle: "bold" },
+            4: { halign: "center" },
+            5: { halign: "center" },
+            6: { halign: "center" },
+            7: { halign: "center" },
+            8: { halign: "center" },
+            9: { halign: "center", fontStyle: "bold" },
+            10: { halign: "center" },
+            11: { halign: "right", fontStyle: "bold" }
+        },
+        didParseCell: (hookData) => {
+            if (hookData.section === "body" && hookData.row.index === rows.length - 1) {
+                hookData.cell.styles.fillColor = [226, 232, 240];
+                hookData.cell.styles.fontStyle = "bold";
+                hookData.cell.styles.textColor = DARK_COLOR;
+            }
+        },
+        margin: { left: 14, right: 14, bottom: 16 },
+        theme: "grid"
+    });
+
+    y = doc.lastAutoTable.finalY + 8;
+
+    // DESTAQUES DO PERÍODO
+    if (y + 24 > pageH - 14) {
+        doc.addPage();
+        y = 18;
+    }
+
+    const h = teamData.highlights;
+    doc.setFillColor(...GREEN_COLOR);
+    doc.rect(14, y, 3, 6, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(...DARK_COLOR);
+    doc.text("Destaques do Período (Top Performers)", 20, y + 4.5);
+    y += 9;
+
+    const hCardW = (pageW - 28 - 12) / 4;
+    drawKpiCard(doc, 14, y, hCardW, 21, "MAIOR FATURAMENTO", truncate(h.topRevenue?.user?.name || "—", 20), fmtCurrency(h.topRevenue?.kpis?.totalRevenue || 0), GREEN_COLOR);
+    drawKpiCard(doc, 14 + (hCardW + 4) * 1, y, hCardW, 21, "MAIS INTERAÇÕES", truncate(h.topInteractions?.user?.name || "—", 20), `${h.topInteractions?.kpis?.interactionsCount || 0} interações`, ORANGE_COLOR);
+    drawKpiCard(doc, 14 + (hCardW + 4) * 2, y, hCardW, 21, "MAIS LEADS CADASTRADOS", truncate(h.topLeads?.user?.name || "—", 20), `${h.topLeads?.kpis?.leadsCreatedPeriod || 0} leads no período`, PURPLE_COLOR);
+    drawKpiCard(doc, 14 + (hCardW + 4) * 3, y, hCardW, 21, "MAIS ACESSOS (LOGINS)", truncate(h.topLogins?.user?.name || "—", 20), `${h.topLogins?.kpis?.loginsCount || 0} logins registrados`, BRAND_COLOR);
+
+    // RODAPÉS EM TODAS AS PÁGINAS
+    const totalPages = doc.internal.getNumberOfPages();
+    for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.setFillColor(...DARK_COLOR);
+        doc.rect(0, pageH - 10, pageW, 10, "F");
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(7.5);
+        doc.setTextColor(148, 163, 184);
+        doc.text("Vellia CRM  •  Relatório Comparativo de Equipe  •  Documento Confidencial", 14, pageH - 3.5);
+        doc.text(`Página ${i} de ${totalPages}`, pageW - 28, pageH - 3.5);
+    }
+
+    const dateStr = now.toISOString().substring(0, 10);
+    doc.save(`Relatorio_Comparativo_Equipe_${dateStr}.pdf`);
+    return true;
+}
+
+export async function exportTeamReportCSV(options = {}) {
+    const remoteLogs = options.remoteLogs || await fetchAllTeamLogsFromSupabase();
+    const teamData = collectTeamReportData({ ...options, remoteLogs });
+    const esc = (v) => `"${String(v ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
+    const lines = [];
+
+    lines.push([esc("RELATÓRIO COMPARATIVO DE EQUIPE - VELLIA CRM")].join(";"));
+    lines.push([esc("Período"), esc(teamData.period.label), esc("Empresa"), esc(teamData.period.workspace)].join(";"));
+    lines.push("");
+    lines.push([
+        esc("Posição"), esc("Colaborador"), esc("E-mail"), esc("Cargo"), esc("Empresa Acesso"),
+        esc("Acessos (Logins)"), esc("Ações em Log"), esc("Leads Cadastrados"), esc("Carteira Total"),
+        esc("Interações"), esc("Tarefas Concluídas"), esc("Tarefas Total"),
+        esc("Propostas Geradas"), esc("Vendas Fechadas"), esc("Conversão (%)"), esc("Receita (R$)")
+    ].join(";"));
+
+    teamData.members.forEach((m, idx) => {
+        lines.push([
+            esc(`${idx + 1}º`), esc(m.user.name), esc(m.user.email), esc(m.user.roleLabel), esc(m.user.companyAccess || "Ambas"),
+            esc(m.kpis.loginsCount), esc(m.kpis.totalAuditActions), esc(m.kpis.leadsCreatedPeriod), esc(m.kpis.totalLeadsWallet),
+            esc(m.kpis.interactionsCount), esc(m.kpis.tasksDone), esc(m.kpis.tasksTotal),
+            esc(m.kpis.proposalsCount), esc(m.kpis.wonCount), esc(`${m.kpis.conversionRate}%`), esc(fmtCurrency(m.kpis.totalRevenue))
+        ].join(";"));
+    });
+
+    const t = teamData.totals;
+    lines.push([
+        esc("TOTAL"), esc("CONSOLIDADO DA EQUIPE"), esc(""), esc(`${t.usersCount} usuários`), esc(teamData.period.workspace),
+        esc(t.loginsCount), esc(t.totalAuditActions), esc(t.leadsCreatedPeriod), esc(t.totalLeadsWallet),
+        esc(t.interactionsCount), esc(t.tasksDone), esc(t.tasksTotal),
+        esc(t.proposalsCount), esc(t.wonCount), esc(`${t.conversionRate}%`), esc(fmtCurrency(t.totalRevenue))
+    ].join(";"));
+
+    const csvContent = "\uFEFF" + lines.join("\r\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Relatorio_Comparativo_Equipe_${new Date().toISOString().substring(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    return true;
+}

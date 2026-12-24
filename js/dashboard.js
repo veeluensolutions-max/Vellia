@@ -97,6 +97,8 @@ export const Dashboard = {
         if (Store && typeof Store.syncFromSupabase === "function") {
             Store.syncFromSupabase().then(() => {
                 this.renderManagerDailyProductivity(false);
+                this.renderLiveTasksMonitor();
+                this.renderRecentActivity(Store.getLeads(), Store.getProposals());
             }).catch(() => { });
         }
 
@@ -131,6 +133,11 @@ export const Dashboard = {
             this._dashboardListenersBound = true;
 
             window.addEventListener("vellia:liveTasksChanged", () => {
+                this.renderLiveTasksMonitor();
+                this.renderManagerDailyProductivity(false);
+            });
+
+            window.addEventListener("vellia:userUpdated", () => {
                 this.renderLiveTasksMonitor();
                 this.renderManagerDailyProductivity(false);
             });
@@ -2062,7 +2069,7 @@ export const Dashboard = {
         try {
             const SUPABASE_URL = "https://ogrbsonpkiamoytxjshg.supabase.co";
             const SUPABASE_KEY = "sb_publishable_Wi3eKJi5uyEzqihEDF6Eaw_-i0zcHe7";
-            const res = await fetch(`${SUPABASE_URL}/rest/v1/comercial_tasks?text=like.*%5BATIVIDADE_EXTRA%5D*&order=date.desc&limit=50`, {
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/comercial_tasks?text=like.*%5BATIVIDADE_EXTRA%5D*&order=id.desc&limit=100`, {
                 headers: {
                     "apikey": SUPABASE_KEY,
                     "Authorization": `Bearer ${SUPABASE_KEY}`
@@ -2094,6 +2101,7 @@ export const Dashboard = {
             if (changed) {
                 this.saveLiveActivities(localList, false);
                 this.renderLiveTasksMonitor();
+                this.renderManagerDailyProductivity(false);
             }
         } catch (e) {
             // Silencioso em caso de offline
@@ -2483,7 +2491,8 @@ export const Dashboard = {
         const user = Auth.getCurrentUser();
         if (!user) return;
 
-        const isAdmin = user.role === "admin" || user.role === "manager";
+        const roleNorm = (user.role || "").toLowerCase().trim();
+        const isAdmin = ["admin", "administrador", "manager", "gerente", "gerente comercial"].includes(roleNorm);
         let container = null;
 
         if (isAdmin) {

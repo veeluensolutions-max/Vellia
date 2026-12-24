@@ -2100,7 +2100,10 @@ export const Dashboard = {
 
             if (changed) {
                 this.saveLiveActivities(localList, false);
-                this.renderLiveTasksMonitor();
+            }
+            // Sempre re-renderizar o monitor após o sync em nuvem para garantir exibição em navegadores novos
+            this.renderLiveTasksMonitor();
+            if (changed) {
                 this.renderManagerDailyProductivity(false);
             }
         } catch (e) {
@@ -2512,17 +2515,19 @@ export const Dashboard = {
         const allActivities = this.getLiveActivities();
         const activeCompany = localStorage.getItem("activeCompany") || "Veeluen Solutions";
 
-        // Filtrar atividades pela empresa ativa e pelo dia de hoje
+        // Filtrar atividades pelo dia de hoje ou em andamento (Admins com acesso "Ambas" veem de todas as empresas)
+        const hasBothAccess = isAdmin && (!user.companyAccess || user.companyAccess === "Ambas");
         const todayActivities = allActivities.filter(a => {
-            const matchesComp = !a.workspace || a.workspace === activeCompany;
+            const matchesComp = hasBothAccess || !a.workspace || a.workspace === activeCompany;
             return matchesComp && (a.date === todayStr || a.status === "in_progress");
         });
 
         // Pegar usuários vendedores da empresa
         const allUsers = Store.getUsers ? Store.getUsers() : [];
         const sellers = allUsers.filter(u => {
-            if (u.role !== "seller" && u.role !== "manager") return false;
-            if (u.companyAccess && u.companyAccess !== "Ambas" && u.companyAccess !== activeCompany) return false;
+            const r = (u.role || "").toLowerCase().trim();
+            if (r !== "seller" && r !== "vendedor" && r !== "manager" && r !== "gerente") return false;
+            if (!hasBothAccess && u.companyAccess && u.companyAccess !== "Ambas" && u.companyAccess !== activeCompany) return false;
             return true;
         });
 

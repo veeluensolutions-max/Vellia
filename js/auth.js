@@ -101,11 +101,31 @@ export const Auth = {
             const session = sessionStorage.getItem("comercial_session");
             if (session) {
                 const userObj = JSON.parse(session);
-                // Sincroniza dinamicamente o companyAccess se foi alterado pelo admin
                 const emailNorm = userObj.email ? userObj.email.toLowerCase().trim() : "";
+                let updatedSession = false;
+
+                // Sincroniza dinamicamente role e companyAccess com a base de usuários atualizada do Supabase
+                try {
+                    const storedUsers = Store.getUsers ? Store.getUsers() : [];
+                    const freshUser = storedUsers.find(u => u && u.email && u.email.toLowerCase().trim() === emailNorm);
+                    if (freshUser) {
+                        if (freshUser.role && freshUser.role !== userObj.role) {
+                            userObj.role = freshUser.role;
+                            updatedSession = true;
+                        }
+                        if (freshUser.companyAccess && freshUser.companyAccess !== userObj.companyAccess) {
+                            userObj.companyAccess = freshUser.companyAccess;
+                            updatedSession = true;
+                        }
+                    }
+                } catch (e) { }
+
                 const localAccessMap = JSON.parse(localStorage.getItem("comercial_user_company_access") || "{}");
                 if (localAccessMap[emailNorm] && localAccessMap[emailNorm] !== userObj.companyAccess) {
                     userObj.companyAccess = localAccessMap[emailNorm];
+                    updatedSession = true;
+                }
+                if (updatedSession) {
                     sessionStorage.setItem("comercial_session", JSON.stringify(userObj));
                 }
                 return userObj;

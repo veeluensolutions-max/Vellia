@@ -17,37 +17,37 @@ window.VELLIA_FLAGS = VELLIA_FLAGS;
 
 // ─── 1. CATÁLOGO ESTRUTURADO DE FONTES (NENHUMA MARCADA COMO ATIVA SEM EVIDÊNCIA) ───
 export const DEFAULT_SOURCES = [
-    // Prioridade 1 — Portais Públicos
-    { id: "src_pncp", name: "PNCP (Portal Nacional de Contratações Públicas)", category: "PUBLICO_P1", officialUrl: "https://pncp.gov.br/", integrationType: "API_OFICIAL", status: "NAO_INTEGRADO", limitationNotes: "API oficial REST documentada. Coletor previsto para Fase 2." },
-    { id: "src_comprasgov", name: "Compras.gov.br", category: "PUBLICO_P1", officialUrl: "https://www.gov.br/compras/", integrationType: "API_OFICIAL", status: "NAO_INTEGRADO", limitationNotes: "API Dados Abertos oficial. Coletor previsto para Fase 2." },
-    { id: "src_pe_integrado", name: "PE-Integrado (Pernambuco)", category: "PUBLICO_P1", officialUrl: "https://www.peintegrado.pe.gov.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Sem API pública aberta documentada; acesso manual homologado." },
-    { id: "src_pcp", name: "Portal de Compras Públicas", category: "PUBLICO_P1", officialUrl: "https://www.portaldecompraspublicas.com.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Avaliar API/feed na Fase 2; acesso manual disponível." },
-    { id: "src_bll", name: "BLL Compras", category: "PUBLICO_P1", officialUrl: "https://bll.org.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Acesso manual; respeitar termos de uso (sem automação de login)." },
-    { id: "src_licitacoes_e", name: "Licitações-e (Banco do Brasil)", category: "PUBLICO_P1", officialUrl: "https://www.licitacoes-e.com.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Portal com restrições de acesso; consulta manual." },
-    { id: "src_bnc", name: "BNC Compras", category: "PUBLICO_P1", officialUrl: "https://bnc.org.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Acesso manual; verificar integração oficial na Fase 2." },
-    { id: "src_licitanet", name: "Licitanet", category: "PUBLICO_P1", officialUrl: "https://licitanet.com.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Acesso manual; verificar integração oficial na Fase 2." },
-    { id: "src_licitar_digital", name: "Licitar Digital", category: "PUBLICO_P1", officialUrl: "https://licitardigital.com.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Acesso manual; verificar integração oficial na Fase 2." },
-    { id: "src_suape", name: "SUAPE — Portal de Licitações", category: "PUBLICO_P1", officialUrl: "https://www.suape.pe.gov.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Consulta manual no portal oficial do Complexo Industrial Portuário." },
-    { id: "src_petronect", name: "Petronect (Petrobras / Transpetro)", category: "PUBLICO_P1", officialUrl: "https://www.petronect.com.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Portal restrito; proibido automatizar login ou lances. Apenas consulta manual." },
+    // Prioridade 1 — Portais Públicos (todos cadastrados como A_VALIDAR)
+    { id: "src_pncp", name: "PNCP (Portal Nacional de Contratações Públicas)", category: "PUBLICO_P1", officialUrl: "https://pncp.gov.br/", integrationType: "API_OFICIAL", status: "A_VALIDAR", limitationNotes: "API oficial REST a validar na Fase 2." },
+    { id: "src_comprasgov", name: "Compras.gov.br", category: "PUBLICO_P1", officialUrl: "https://www.gov.br/compras/", integrationType: "API_OFICIAL", status: "A_VALIDAR", limitationNotes: "API Dados Abertos oficial a validar na Fase 2." },
+    { id: "src_pe_integrado", name: "PE-Integrado (Pernambuco)", category: "PUBLICO_P1", officialUrl: "https://www.peintegrado.pe.gov.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Sem API pública aberta confirmada; validar acesso manual." },
+    { id: "src_pcp", name: "Portal de Compras Públicas", category: "PUBLICO_P1", officialUrl: "https://www.portaldecompraspublicas.com.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Validar documentação/API na Fase 2." },
+    { id: "src_bll", name: "BLL Compras", category: "PUBLICO_P1", officialUrl: "https://bll.org.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "A validar; respeitar termos de uso (sem automação de login)." },
+    { id: "src_licitacoes_e", name: "Licitações-e (Banco do Brasil)", category: "PUBLICO_P1", officialUrl: "https://www.licitacoes-e.com.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Portal com restrições de acesso; consulta manual a validar." },
+    { id: "src_bnc", name: "BNC Compras", category: "PUBLICO_P1", officialUrl: "https://bnc.org.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "A validar na Fase 2." },
+    { id: "src_licitanet", name: "Licitanet", category: "PUBLICO_P1", officialUrl: "https://licitanet.com.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "A validar na Fase 2." },
+    { id: "src_licitar_digital", name: "Licitar Digital", category: "PUBLICO_P1", officialUrl: "https://licitardigital.com.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "A validar na Fase 2." },
+    { id: "src_suape", name: "SUAPE — Portal de Licitações", category: "PUBLICO_P1", officialUrl: "https://www.suape.pe.gov.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Consulta manual no portal oficial de SUAPE." },
+    { id: "src_petronect", name: "Petronect (Petrobras / Transpetro)", category: "PUBLICO_P1", officialUrl: "https://www.petronect.com.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Portal restrito; proibido automatizar login ou lances." },
 
     // Prioridade 2 — Avaliação em Segunda Etapa
-    { id: "src_bbmnet", name: "BBMNET Licitações", category: "PUBLICO_P2", officialUrl: "https://novobbmnet.com.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Avaliação prevista para segunda etapa." },
-    { id: "src_comprasbr", name: "Compras BR", category: "PUBLICO_P2", officialUrl: "https://comprasbr.com.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Avaliação prevista para segunda etapa." },
-    { id: "src_licitamais", name: "Licita Mais Brasil", category: "PUBLICO_P2", officialUrl: "https://licitamaisbrasil.com.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Avaliação prevista para segunda etapa." },
-    { id: "src_caixa", name: "Licitações Caixa", category: "PUBLICO_P2", officialUrl: "https://www.licitacoes.caixa.gov.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Avaliação prevista para segunda etapa." },
-    { id: "src_sistema_s", name: "Sistema S (SENAI, SESI, SESC, SEBRAE)", category: "PUBLICO_P2", officialUrl: "https://licitacoes.sistemaindustria.org.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Avaliação prevista para segunda etapa." },
-    { id: "src_nordeste", name: "Portais Estaduais do Nordeste", category: "PUBLICO_P2", officialUrl: "", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Mapeamento regional (BA, CE, AL, PB, RN, SE, PI, MA)." },
-    { id: "src_m2a", name: "M2A Compras", category: "PUBLICO_P2", officialUrl: "https://www.m2acompras.com.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Avaliação prevista para segunda etapa." },
-    { id: "src_banrisul", name: "Pregão Banrisul", category: "PUBLICO_P2", officialUrl: "https://pregaobanrisul.com.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Avaliação prevista para segunda etapa." },
+    { id: "src_bbmnet", name: "BBMNET Licitações", category: "PUBLICO_P2", officialUrl: "https://novobbmnet.com.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Avaliação prevista para segunda etapa." },
+    { id: "src_comprasbr", name: "Compras BR", category: "PUBLICO_P2", officialUrl: "https://comprasbr.com.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Avaliação prevista para segunda etapa." },
+    { id: "src_licitamais", name: "Licita Mais Brasil", category: "PUBLICO_P2", officialUrl: "https://licitamaisbrasil.com.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Avaliação prevista para segunda etapa." },
+    { id: "src_caixa", name: "Licitações Caixa", category: "PUBLICO_P2", officialUrl: "https://www.licitacoes.caixa.gov.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Avaliação prevista para segunda etapa." },
+    { id: "src_sistema_s", name: "Sistema S (SENAI, SESI, SESC, SEBRAE)", category: "PUBLICO_P2", officialUrl: "https://licitacoes.sistemaindustria.org.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Avaliação prevista para segunda etapa." },
+    { id: "src_nordeste", name: "Portais Estaduais do Nordeste", category: "PUBLICO_P2", officialUrl: "", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Mapeamento regional (BA, CE, AL, PB, RN, SE, PI, MA)." },
+    { id: "src_m2a", name: "M2A Compras", category: "PUBLICO_P2", officialUrl: "https://www.m2acompras.com.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Avaliação prevista para segunda etapa." },
+    { id: "src_banrisul", name: "Pregão Banrisul", category: "PUBLICO_P2", officialUrl: "https://pregaobanrisul.com.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Avaliação prevista para segunda etapa." },
 
     // Plataformas de Compras Privadas (Módulo Fase 5)
-    { id: "priv_ariba", name: "SAP Business Network / Ariba", category: "PRIVADO", officialUrl: "https://supplier.ariba.com/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Plataforma privada. Sem automação de login, lances ou envio de documentos." },
-    { id: "priv_me", name: "Mercado Eletrônico", category: "PRIVADO", officialUrl: "https://www.me.com.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Plataforma privada. Acompanhamento de homologação e convites." },
-    { id: "priv_coupa", name: "Coupa Supplier Portal", category: "PRIVADO", officialUrl: "https://supplier.coupahost.com/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Plataforma privada." },
-    { id: "priv_websupply", name: "Websupply", category: "PRIVADO", officialUrl: "https://www.websupply.com.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Plataforma privada." },
-    { id: "priv_nimbi", name: "Nimbi", category: "PRIVADO", officialUrl: "https://www.nimbi.com.br/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Plataforma privada." },
-    { id: "priv_bionexo", name: "Bionexo", category: "PRIVADO", officialUrl: "https://www.bionexo.com/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Plataforma privada." },
-    { id: "priv_oracle", name: "Oracle Supplier Portal", category: "PRIVADO", officialUrl: "https://www.oracle.com/", integrationType: "MANUAL", status: "MANUAL", limitationNotes: "Plataforma privada." }
+    { id: "priv_ariba", name: "SAP Business Network / Ariba", category: "PRIVADO", officialUrl: "https://supplier.ariba.com/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Plataforma privada. Sem automação de login, lances ou envio de documentos." },
+    { id: "priv_me", name: "Mercado Eletrônico", category: "PRIVADO", officialUrl: "https://www.me.com.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Plataforma privada. Acompanhamento de homologação e convites." },
+    { id: "priv_coupa", name: "Coupa Supplier Portal", category: "PRIVADO", officialUrl: "https://supplier.coupahost.com/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Plataforma privada." },
+    { id: "priv_websupply", name: "Websupply", category: "PRIVADO", officialUrl: "https://www.websupply.com.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Plataforma privada." },
+    { id: "priv_nimbi", name: "Nimbi", category: "PRIVADO", officialUrl: "https://www.nimbi.com.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Plataforma privada." },
+    { id: "priv_bionexo", name: "Bionexo", category: "PRIVADO", officialUrl: "https://www.bionexo.com/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Plataforma privada." },
+    { id: "priv_oracle", name: "Oracle Supplier Portal", category: "PRIVADO", officialUrl: "https://www.oracle.com/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Plataforma privada." }
 ];
 
 // ─── 2. TAXONOMIA EDITÁVEL DE SERVIÇOS POR EMPRESA ─────────────────────────
@@ -182,6 +182,13 @@ export const IntelHub = {
         localStorage.setItem("vellia_v2_buyers", JSON.stringify(list));
     },
 
+    getSourceRuns() {
+        try {
+            const saved = JSON.parse(localStorage.getItem("vellia_v2_source_runs") || "[]");
+            return Array.isArray(saved) ? saved : [];
+        } catch (e) { return []; }
+    },
+
     init() {
         this.render();
     },
@@ -193,6 +200,7 @@ export const IntelHub = {
         const buyers = this.getBuyers();
         const sources = this.getSources();
         const taxonomy = this.getTaxonomy();
+        const runs = this.getSourceRuns();
 
         const tabBtn = (id, label, count) => {
             const active = this.activeTab === id;
@@ -216,8 +224,9 @@ export const IntelHub = {
                 </div>
                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                     ${tabBtn("buyers", "🏢 Compradores Estratégicos", buyers.length)}
-                    ${tabBtn("sources", "🌐 Catálogo de Portais & Fontes", sources.length)}
+                    ${tabBtn("sources", "🌐 Fontes & Plataformas", sources.length)}
                     ${tabBtn("taxonomy", "🏷️ Taxonomia de Serviços", taxonomy.length)}
+                    ${tabBtn("runs", "📜 Execuções (source_runs)", runs.length)}
                 </div>
             </div>
             <div id="intel-hub-tab-content"></div>
@@ -233,6 +242,7 @@ export const IntelHub = {
         const content = document.getElementById("intel-hub-tab-content");
         if (this.activeTab === "buyers") this.renderBuyersTab(content, buyers);
         else if (this.activeTab === "sources") this.renderSourcesTab(content, sources);
+        else if (this.activeTab === "runs") this.renderSourceRunsTab(content, runs);
         else this.renderTaxonomyTab(content, taxonomy);
     },
 
@@ -309,7 +319,8 @@ export const IntelHub = {
     renderSourcesTab(container, sources) {
         const badgeStatus = (st) => {
             if (st === "ATIVO") return `<span style="background:#dcfce7;color:#15803d;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;">Ativo (API)</span>`;
-            if (st === "NAO_INTEGRADO") return `<span style="background:#fef3c7;color:#b45309;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;">API Oficial • Fase 2</span>`;
+            if (st === "A_VALIDAR") return `<span style="background:#fef3c7;color:#b45309;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;">A Validar</span>`;
+            if (st === "ERRO") return `<span style="background:#fee2e2;color:#dc2626;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;">Erro</span>`;
             return `<span style="background:#f1f5f9;color:#475569;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;">Acesso Manual</span>`;
         };
         const catLabel = { PUBLICO_P1: "Público • Prioridade 1", PUBLICO_P2: "Público • 2ª Etapa", PRIVADO: "Plataforma Privada" };
@@ -394,6 +405,31 @@ export const IntelHub = {
         container.querySelectorAll(".btn-edit-tax").forEach(btn => {
             btn.addEventListener("click", () => this.openEditTaxonomyModal(btn.dataset.id));
         });
+    },
+
+    renderSourceRunsTab(container, runs) {
+        container.innerHTML = `
+            <div class="vellia-card" style="padding: 16px;">
+                <div style="margin-bottom: 12px; font-size: 12.5px; color: var(--text-secondary); background: var(--bg-app); padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-color);">
+                    <strong>Registros de Execução (source_runs):</strong> Histórico auditável de coletas automáticas por fonte. Os coletores de APIs oficiais serão habilitados na <strong>Fase 2</strong>.
+                </div>
+                ${runs.length === 0 ? `
+                    <div style="text-align: center; padding: 36px 16px; color: var(--text-muted); font-size: 13px;">
+                        Nenhuma execução de coleta registrada ainda.<br>
+                        <span style="font-size: 11.5px;">Todas as 26 fontes cadastradas encontram-se em estado <strong>A Validar</strong> aguardando a Fase 2.</span>
+                    </div>
+                ` : `
+                    <table class="custom-table" style="width: 100%;">
+                        <thead>
+                            <tr><th>Fonte</th><th>Início</th><th>Fim</th><th>Status</th><th>Coletados</th><th>Novos</th><th>Erro</th></tr>
+                        </thead>
+                        <tbody>
+                            ${runs.map(r => `<tr><td>${r.sourceId}</td><td>${r.startedAt || "—"}</td><td>${r.finishedAt || "—"}</td><td>${r.status}</td><td>${r.itemsFetched || 0}</td><td>${r.itemsNew || 0}</td><td>${r.errorMessage || "—"}</td></tr>`).join("")}
+                        </tbody>
+                    </table>
+                `}
+            </div>
+        `;
     },
 
     openEditBuyerModal(id) {

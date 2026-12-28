@@ -1,17 +1,16 @@
 -- ============================================================================
--- VELLIA 2.0 — MIGRAÇÃO ADITIVA FASE 1 (FUNDAÇÃO, FONTES, TAXONOMIA E COMPRADORES)
--- Regra: 100% aditiva (CREATE TABLE IF NOT EXISTS). Não altera nem exclui
--- nenhuma tabela ou registro existente no banco de produção.
+-- VELLIA 2.0 — MIGRAÇÃO REVERSÍVEL FASE 1 (UP)
+-- 100% aditiva: não altera nem remove nenhuma tabela ou registro existente.
 -- ============================================================================
 
--- 1. Catálogo de Fontes (Portais Públicos e Plataformas Privadas)
+-- 1. Catálogo de Fontes e Plataformas (Portais Públicos e Privados)
 CREATE TABLE IF NOT EXISTS public.vellia_sources (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     category TEXT NOT NULL CHECK (category IN ('PUBLICO_P1', 'PUBLICO_P2', 'PRIVADO')),
     official_url TEXT,
     integration_type TEXT NOT NULL DEFAULT 'MANUAL' CHECK (integration_type IN ('API_OFICIAL', 'RSS_FEED', 'MANUAL')),
-    status TEXT NOT NULL DEFAULT 'NAO_INTEGRADO' CHECK (status IN ('ATIVO', 'EM_VALIDACAO', 'MANUAL', 'NAO_INTEGRADO', 'ERRO')),
+    status TEXT NOT NULL DEFAULT 'A_VALIDAR' CHECK (status IN ('A_VALIDAR', 'ATIVO', 'EM_VALIDACAO', 'MANUAL', 'ERRO')),
     limitation_notes TEXT,
     schedule_hours INTEGER DEFAULT 6,
     last_run_at TIMESTAMPTZ,
@@ -19,7 +18,7 @@ CREATE TABLE IF NOT EXISTS public.vellia_sources (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 2. Cadastro de Compradores Estratégicos (Alvos de Prospecção — Público e Privado)
+-- 2. Cadastro de Compradores Estratégicos (Alvos de Prospecção)
 CREATE TABLE IF NOT EXISTS public.vellia_buyers (
     id TEXT PRIMARY KEY,
     record_type TEXT NOT NULL DEFAULT 'ALVO' CHECK (record_type IN ('ALVO', 'CLIENTE_ATIVO')),
@@ -60,19 +59,19 @@ CREATE TABLE IF NOT EXISTS public.vellia_service_taxonomy (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 4. Log de Execuções de Coleta (preparado para Fase 2)
+-- 4. Registros de Execução de Coleta (source_runs)
 CREATE TABLE IF NOT EXISTS public.vellia_source_runs (
     id TEXT PRIMARY KEY,
-    source_id TEXT REFERENCES public.vellia_sources(id),
+    source_id TEXT REFERENCES public.vellia_sources(id) ON DELETE CASCADE,
     started_at TIMESTAMPTZ DEFAULT NOW(),
     finished_at TIMESTAMPTZ,
-    status TEXT NOT NULL DEFAULT 'RUNNING',
+    status TEXT NOT NULL DEFAULT 'AGUARDANDO' CHECK (status IN ('AGUARDANDO', 'RUNNING', 'SUCCESS', 'PARTIAL', 'ERROR')),
     items_fetched INTEGER DEFAULT 0,
     items_new INTEGER DEFAULT 0,
-    error_message TEXT
+    error_message TEXT,
+    executed_by TEXT DEFAULT 'sistema'
 );
 
--- Índices para performance
 CREATE INDEX IF NOT EXISTS idx_vellia_buyers_segment ON public.vellia_buyers(segment);
-CREATE INDEX IF NOT EXISTS idx_vellia_sources_category ON public.vellia_sources(category);
-CREATE INDEX IF NOT EXISTS idx_vellia_taxonomy_company ON public.vellia_service_taxonomy(company);
+CREATE INDEX IF NOT EXISTS idx_vellia_sources_status ON public.vellia_sources(status);
+CREATE INDEX IF NOT EXISTS idx_vellia_runs_source ON public.vellia_source_runs(source_id, started_at DESC);

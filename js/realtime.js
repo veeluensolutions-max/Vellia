@@ -494,6 +494,10 @@ function processIncomingUserChange(type, record, oldRecord) {
 // ─── Processar novo log recebido via WS (INSERT em comercial_logs) ──────
 function processIncomingLog(log) {
     if (!log || !log.id) return;
+    if (log.action === "TEAM_CHAT") {
+        window.dispatchEvent(new CustomEvent("vellia:chatMessage", { detail: log }));
+        return;
+    }
     if (Store && Store.isTestArtifactRecord && Store.isTestArtifactRecord(log)) return;
 
     let localLogs = [];

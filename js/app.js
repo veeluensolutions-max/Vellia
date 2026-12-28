@@ -39,6 +39,7 @@ import { Clients } from "./clients.js";
 import { Users } from "./users.js";
 import { Learning } from "./learning.js";
 import { Renewals } from "./renewals.js";
+import { TeamChat } from "./team-chat.js";
 
 // Elementos Globais DOM (Getters Dinâmicos para garantia de não-nulidade)
 const elements = {
@@ -330,9 +331,10 @@ function showAppShell(user) {
 
     navigateTo(currentHash);
 
-    // Inicializar Notificacoes e Exportacao
+    // Inicializar Notificacoes, Exportacao e Chat Interno
     Notifications.init();
     DataExport.init();
+    try { TeamChat.init(); } catch (e) { console.warn("TeamChat init error:", e); }
 
     // Iniciar Supabase Realtime (WebSocket)
     connectRealtime();

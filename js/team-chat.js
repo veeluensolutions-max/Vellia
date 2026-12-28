@@ -17,6 +17,7 @@ export const TeamChat = {
     activeRecipientName: "Canal Geral (Equipe)",
     messages: [],
     unreadCount: 0,
+    lastUnreadRoom: null,
     lastReadTs: 0,
     _pollTimer: null,
 
@@ -43,7 +44,14 @@ export const TeamChat = {
                 this.updateUnreadBadge();
                 if (this.isOpen) {
                     this.renderMessages();
-                    this.markCurrentRoomAsRead();
+                    if (parsed.room === this.activeRoom) {
+                        this.markCurrentRoomAsRead();
+                    }
+                } else if (this.isMessageRelevantToMe(parsed)) {
+                    const me = Auth.getCurrentUser();
+                    if (me && parsed.senderEmail !== me.email.toLowerCase().trim()) {
+                        this.showIncomingMessageToast(parsed);
+                    }
                 }
             }
         });
@@ -179,18 +187,53 @@ export const TeamChat = {
         const user = Auth.getCurrentUser();
         if (!user) return;
         const myEmail = user.email.toLowerCase().trim();
-        const unread = this.messages.filter(m =>
+        const unreadMsgs = this.messages.filter(m =>
             this.isMessageRelevantToMe(m) &&
             m.senderEmail !== myEmail &&
             new Date(m.timestamp).getTime() > this.lastReadTs
-        ).length;
+        );
 
-        this.unreadCount = unread;
+        this.unreadCount = unreadMsgs.length;
+        // Guardar a sala da mensagem não lida mais recente para abrir direto nela ao clicar na notificação
+        this.lastUnreadRoom = unreadMsgs.length > 0 ? unreadMsgs[unreadMsgs.length - 1].room : null;
+
         const badge = document.getElementById("team-chat-unread-badge");
         if (badge) {
-            badge.textContent = unread > 99 ? "99+" : String(unread);
-            badge.style.display = unread > 0 ? "flex" : "none";
+            badge.textContent = this.unreadCount > 99 ? "99+" : String(this.unreadCount);
+            badge.style.display = this.unreadCount > 0 ? "flex" : "none";
         }
+    },
+
+    showIncomingMessageToast(msg) {
+        const old = document.getElementById("vellia-chat-toast");
+        if (old) old.remove();
+
+        const toast = document.createElement("div");
+        toast.id = "vellia-chat-toast";
+        toast.style.cssText = `
+            position: fixed; bottom: 88px; right: 24px; z-index: 2600;
+            background: var(--bg-surface, #fff); color: var(--text-primary, #0f172a);
+            border: 1px solid rgba(37, 99, 235, 0.35); border-left: 4px solid #2563eb;
+            border-radius: 12px; padding: 12px 16px; max-width: 320px; cursor: pointer;
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+            display: flex; flex-direction: column; gap: 4px;
+        `;
+        const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        const roomLabel = msg.room === "geral" ? "# Canal Geral" : "Mensagem Direta";
+        toast.innerHTML = `
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <strong style="font-size: 12.5px; color: #2563eb;">💬 ${esc(msg.senderName)}</strong>
+                <span style="font-size: 10px; color: var(--text-muted);">${roomLabel}</span>
+            </div>
+            <div style="font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(msg.text)}</div>
+            <div style="font-size: 10.5px; font-weight: 700; color: var(--primary); margin-top: 2px;">Clique para abrir a conversa →</div>
+        `;
+        toast.addEventListener("click", () => {
+            toast.remove();
+            this.open(msg.room);
+        });
+        document.body.appendChild(toast);
+        setTimeout(() => { if (toast.parentNode) toast.remove(); }, 7000);
     },
 
     markCurrentRoomAsRead() {
@@ -268,6 +311,13 @@ export const TeamChat = {
         if (!sel || !me) return;
 
         const myEmail = me.email.toLowerCase().trim();
+        const unreadByRoom = {};
+        this.messages.forEach(m => {
+            if (this.isMessageRelevantToMe(m) && m.senderEmail !== myEmail && new Date(m.timestamp).getTime() > this.lastReadTs) {
+                unreadByRoom[m.room] = (unreadByRoom[m.room] || 0) + 1;
+            }
+        });
+
         const users = (Store.getUsers ? Store.getUsers() : []).filter(u =>
             u && u.email && u.role !== "system" &&
             !u.email.toLowerCase().includes("config@") &&
@@ -275,13 +325,18 @@ export const TeamChat = {
             (u.status || "active") === "active"
         );
 
-        let html = `<option value="geral">🌐 # Canal Geral (Toda a Equipe)</option>`;
+        const geralUnread = unreadByRoom["geral"] ? ` (${unreadByRoom["geral"]} nova${unreadByRoom["geral"] > 1 ? "s" : ""})` : "";
+        let html = `<option value="geral">🌐 # Canal Geral (Toda a Equipe)${geralUnread}</option>`;
         users.forEach(u => {
             const roomId = this.getDmRoomId(myEmail, u.email);
-            html += `<option value="${roomId}">👤 ${u.name} (Mensagem Direta)</option>`;
+            const cnt = unreadByRoom[roomId] ? ` (${unreadByRoom[roomId]} nova${unreadByRoom[roomId] > 1 ? "s" : ""})` : "";
+            html += `<option value="${roomId}">👤 ${u.name} (Mensagem Direta)${cnt}</option>`;
         });
         sel.innerHTML = html;
         sel.value = this.activeRoom;
+        const opt = sel.options[sel.selectedIndex];
+        const sub = document.getElementById("team-chat-room-subtitle");
+        if (sub && opt) sub.textContent = opt.textContent;
     },
 
     bindEvents() {
@@ -323,10 +378,16 @@ export const TeamChat = {
         else this.open();
     },
 
-    open() {
+    open(targetRoom = null) {
         const win = document.getElementById("vellia-team-chat-window");
         if (!win) return;
         this.isOpen = true;
+        // Se foi passada uma sala específica OU se há mensagem não lida, abrir diretamente naquela conversa!
+        if (targetRoom) {
+            this.activeRoom = targetRoom;
+        } else if (this.unreadCount > 0 && this.lastUnreadRoom) {
+            this.activeRoom = this.lastUnreadRoom;
+        }
         this.populateRoomSelector();
         win.style.display = "flex";
         this.renderMessages();

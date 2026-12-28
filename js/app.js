@@ -40,6 +40,7 @@ import { Users } from "./users.js";
 import { Learning } from "./learning.js";
 import { Renewals } from "./renewals.js";
 import { TeamChat } from "./team-chat.js";
+import { IntelHub } from "./vellia-v2-foundation.js";
 
 // Elementos Globais DOM (Getters Dinâmicos para garantia de não-nulidade)
 const elements = {
@@ -512,6 +513,8 @@ function navigateTo(viewName) {
         Proposals.init();
     } else if (viewName === "team") {
         Team.init();
+    } else if (viewName === "intel-hub") {
+        IntelHub.init();
     } else if (viewName === "performance") {
         Performance.init();
     } else if (viewName === "goals") {

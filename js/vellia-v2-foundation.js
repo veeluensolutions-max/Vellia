@@ -8,8 +8,8 @@ import { Store } from "./store.js";
 export const VELLIA_FLAGS = {
     intelHub: true,              // Fase 1 — Catálogo de Fontes, Taxonomia e Compradores
     publicCollectors: true,      // Fase 2 — Coletores PNCP / Compras.gov.br (APIs Oficiais)
-    aiScoring: false,            // Fase 3 — Score 0-100 e Deduplicação PNCP
-    futureRadar: false,          // Fase 4 — Radar de Contratações Futuras (PCA/Contratos)
+    aiScoring: true,             // Fase 3 — Score 0-100 e Deduplicação PNCP
+    futureRadar: true,           // Fase 4 — Radar de Contratações Futuras (PCA/Contratos)
     privateProcurement: false,   // Fase 5 — Compras Privadas & Homologação
     commercialFunnelV2: false    // Fase 6 — Funil Comercial 2.0 & Alertas
 };
@@ -189,6 +189,13 @@ export const IntelHub = {
         } catch (e) { return []; }
     },
 
+    getFutureRadarItems() {
+        try {
+            const saved = JSON.parse(localStorage.getItem("vellia_v2_future_radar") || "[]");
+            return Array.isArray(saved) ? saved : [];
+        } catch (e) { return []; }
+    },
+
     init() {
         this.render();
     },
@@ -201,6 +208,7 @@ export const IntelHub = {
         const sources = this.getSources();
         const taxonomy = this.getTaxonomy();
         const runs = this.getSourceRuns();
+        const futureItems = this.getFutureRadarItems();
 
         const tabBtn = (id, label, count) => {
             const active = this.activeTab === id;
@@ -226,6 +234,7 @@ export const IntelHub = {
                     ${tabBtn("buyers", "🏢 Compradores Estratégicos", buyers.length)}
                     ${tabBtn("sources", "🌐 Fontes & Plataformas", sources.length)}
                     ${tabBtn("taxonomy", "🏷️ Taxonomia de Serviços", taxonomy.length)}
+                    ${tabBtn("future", "🔭 Radar Futuro (PCA/Contratos)", futureItems.length)}
                     ${tabBtn("runs", "📜 Execuções (source_runs)", runs.length)}
                 </div>
             </div>
@@ -242,6 +251,7 @@ export const IntelHub = {
         const content = document.getElementById("intel-hub-tab-content");
         if (this.activeTab === "buyers") this.renderBuyersTab(content, buyers);
         else if (this.activeTab === "sources") this.renderSourcesTab(content, sources);
+        else if (this.activeTab === "future") this.renderFutureRadarTab(content, futureItems);
         else if (this.activeTab === "runs") this.renderSourceRunsTab(content, runs);
         else this.renderTaxonomyTab(content, taxonomy);
     },
@@ -404,6 +414,73 @@ export const IntelHub = {
 
         container.querySelectorAll(".btn-edit-tax").forEach(btn => {
             btn.addEventListener("click", () => this.openEditTaxonomyModal(btn.dataset.id));
+        });
+    },
+
+    renderFutureRadarTab(container, items) {
+        const bucketFilter = this.futureBucketFilter || "Todos";
+        const companyFilter = this.futureCompanyFilter || "Todas";
+        const filtered = items.filter(it => {
+            const matchB = bucketFilter === "Todos" || it.alertBucket === bucketFilter;
+            const matchC = companyFilter === "Todas" || it.recommendedCompany === companyFilter;
+            return matchB && matchC;
+        });
+
+        const fmtVal = (v) => v === null || v === undefined
+            ? "Não informado"
+            : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+
+        container.innerHTML = `
+            <div class="vellia-card" style="padding: 16px;">
+                <div style="margin-bottom: 12px; font-size: 12px; color: #92400e; background: #fffbeb; padding: 10px 14px; border-radius: 10px; border: 1px solid #fde68a;">
+                    <strong>Aviso de Inteligência Preditiva:</strong> Este painel monitora exclusivamente <strong>PCAs, contratos vigentes, atas e aditivos</strong> (sinais de contratações futuras — <strong>não</strong> são editais abertos nem garantia de nova licitação).
+                </div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center;">
+                    <select id="future-bucket-filter" class="form-control" style="width: 170px; height: 36px; font-size: 12.5px;">
+                        ${["Todos", "30d", "60d", "90d", "120d", "180d"].map(b => `<option value="${b}" ${bucketFilter === b ? "selected" : ""}>Vencimento: ${b === "Todos" ? "Todos" : "até " + b}</option>`).join("")}
+                    </select>
+                    <select id="future-company-filter" class="form-control" style="width: 200px; height: 36px; font-size: 12.5px;">
+                        ${["Todas", "Excelência Ambiental", "Veeluen Solutions", "Ambas"].map(c => `<option value="${c}" ${companyFilter === c ? "selected" : ""}>Empresa: ${c}</option>`).join("")}
+                    </select>
+                </div>
+                ${filtered.length === 0 ? `
+                    <div style="text-align: center; padding: 32px 16px; color: var(--text-muted); font-size: 13px;">
+                        Nenhuma previsão/contrato carregado para os filtros selecionados.<br>
+                        <span style="font-size: 11.5px;">Os sinais serão alimentados automaticamente pelo coletor oficial PNCP Contratos/PCAs.</span>
+                    </div>
+                ` : `
+                    <div style="overflow: auto; max-height: calc(100vh - 360px);">
+                        <table class="custom-table" style="width: 100%; min-width: 900px;">
+                            <thead>
+                                <tr><th>Tipo</th><th>Comprador</th><th>Objeto</th><th>Fornecedor Atual</th><th>Valor</th><th>Vigência / Alerta</th><th>Empresa</th><th>Fonte</th></tr>
+                            </thead>
+                            <tbody>
+                                ${filtered.map(it => `
+                                    <tr>
+                                        <td><span style="font-size:11px;font-weight:700;padding:2px 6px;border-radius:4px;background:var(--bg-app);">${it.recordType}</span></td>
+                                        <td><strong>${it.buyerName}</strong><div style="font-size:11px;color:var(--text-muted);">${it.stateUf || "—"}</div></td>
+                                        <td style="font-size:12px;max-width:260px;">${(it.objectSummary || "").slice(0, 110)}</td>
+                                        <td style="font-size:12px;">${it.currentSupplier || "—"}</td>
+                                        <td style="font-size:12px;font-weight:700;">${fmtVal(it.knownValue)}</td>
+                                        <td style="font-size:12px;">${it.vigencyEnd ? new Date(it.vigencyEnd).toLocaleDateString("pt-BR") : "—"} ${it.alertBucket ? `<span style="font-size:10.5px;font-weight:700;color:#b45309;">(${it.alertBucket})</span>` : ""}</td>
+                                        <td style="font-size:11.5px;font-weight:700;">${it.recommendedCompany || "Nenhuma"}</td>
+                                        <td>${it.officialSourceUrl ? `<a href="${it.officialSourceUrl}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;">PNCP ↗</a>` : "—"}</td>
+                                    </tr>
+                                `).join("")}
+                            </tbody>
+                        </table>
+                    </div>
+                `}
+            </div>
+        `;
+
+        container.querySelector("#future-bucket-filter")?.addEventListener("change", (e) => {
+            this.futureBucketFilter = e.target.value;
+            this.renderFutureRadarTab(container, items);
+        });
+        container.querySelector("#future-company-filter")?.addEventListener("change", (e) => {
+            this.futureCompanyFilter = e.target.value;
+            this.renderFutureRadarTab(container, items);
         });
     },
 

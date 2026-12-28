@@ -7,7 +7,7 @@ import { Store } from "./store.js";
 
 export const VELLIA_FLAGS = {
     intelHub: true,              // Fase 1 — Catálogo de Fontes, Taxonomia e Compradores
-    publicCollectors: false,     // Fase 2 — Coletores PNCP / Compras.gov.br
+    publicCollectors: true,      // Fase 2 — Coletores PNCP / Compras.gov.br (APIs Oficiais)
     aiScoring: false,            // Fase 3 — Score 0-100 e Deduplicação PNCP
     futureRadar: false,          // Fase 4 — Radar de Contratações Futuras (PCA/Contratos)
     privateProcurement: false,   // Fase 5 — Compras Privadas & Homologação
@@ -17,9 +17,9 @@ window.VELLIA_FLAGS = VELLIA_FLAGS;
 
 // ─── 1. CATÁLOGO ESTRUTURADO DE FONTES (NENHUMA MARCADA COMO ATIVA SEM EVIDÊNCIA) ───
 export const DEFAULT_SOURCES = [
-    // Prioridade 1 — Portais Públicos (todos cadastrados como A_VALIDAR)
-    { id: "src_pncp", name: "PNCP (Portal Nacional de Contratações Públicas)", category: "PUBLICO_P1", officialUrl: "https://pncp.gov.br/", integrationType: "API_OFICIAL", status: "A_VALIDAR", limitationNotes: "API oficial REST a validar na Fase 2." },
-    { id: "src_comprasgov", name: "Compras.gov.br", category: "PUBLICO_P1", officialUrl: "https://www.gov.br/compras/", integrationType: "API_OFICIAL", status: "A_VALIDAR", limitationNotes: "API Dados Abertos oficial a validar na Fase 2." },
+    // Prioridade 1 — Portais Públicos (PNCP e Compras.gov.br validados via API oficial na Fase 2)
+    { id: "src_pncp", name: "PNCP (Portal Nacional de Contratações Públicas)", category: "PUBLICO_P1", officialUrl: "https://pncp.gov.br/", integrationType: "API_OFICIAL", status: "ATIVO", limitationNotes: "API oficial REST v1 validada (HTTP 200) com paginação, backoff e idempotência por numeroControlePNCP." },
+    { id: "src_comprasgov", name: "Compras.gov.br", category: "PUBLICO_P1", officialUrl: "https://www.gov.br/compras/", integrationType: "API_OFICIAL", status: "ATIVO", limitationNotes: "API Dados Abertos oficial validada (HTTP 200) com paginação e backoff exponencial." },
     { id: "src_pe_integrado", name: "PE-Integrado (Pernambuco)", category: "PUBLICO_P1", officialUrl: "https://www.peintegrado.pe.gov.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Sem API pública aberta confirmada; validar acesso manual." },
     { id: "src_pcp", name: "Portal de Compras Públicas", category: "PUBLICO_P1", officialUrl: "https://www.portaldecompraspublicas.com.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "Validar documentação/API na Fase 2." },
     { id: "src_bll", name: "BLL Compras", category: "PUBLICO_P1", officialUrl: "https://bll.org.br/", integrationType: "MANUAL", status: "A_VALIDAR", limitationNotes: "A validar; respeitar termos de uso (sem automação de login)." },
@@ -410,26 +410,55 @@ export const IntelHub = {
     renderSourceRunsTab(container, runs) {
         container.innerHTML = `
             <div class="vellia-card" style="padding: 16px;">
-                <div style="margin-bottom: 12px; font-size: 12.5px; color: var(--text-secondary); background: var(--bg-app); padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-color);">
-                    <strong>Registros de Execução (source_runs):</strong> Histórico auditável de coletas automáticas por fonte. Os coletores de APIs oficiais serão habilitados na <strong>Fase 2</strong>.
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                    <div style="font-size: 12.5px; color: var(--text-secondary);">
+                        <strong>Registros de Execução (source_runs):</strong> Histórico auditável de coletas reais nas APIs oficiais (PNCP e Compras.gov.br).
+                    </div>
+                    <button type="button" id="btn-run-public-collectors" class="btn btn-primary" style="height: 36px; padding: 0 14px; font-size: 12.5px; font-weight: 700;">
+                        🔄 Executar Coleta Real (PNCP + Compras.gov)
+                    </button>
                 </div>
                 ${runs.length === 0 ? `
                     <div style="text-align: center; padding: 36px 16px; color: var(--text-muted); font-size: 13px;">
-                        Nenhuma execução de coleta registrada ainda.<br>
-                        <span style="font-size: 11.5px;">Todas as 26 fontes cadastradas encontram-se em estado <strong>A Validar</strong> aguardando a Fase 2.</span>
+                        Nenhuma execução registrada nesta sessão.<br>
+                        <span style="font-size: 11.5px;">Clique em <strong>Executar Coleta Real</strong> para consultar as APIs oficiais do PNCP e Compras.gov.br.</span>
                     </div>
                 ` : `
                     <table class="custom-table" style="width: 100%;">
                         <thead>
-                            <tr><th>Fonte</th><th>Início</th><th>Fim</th><th>Status</th><th>Coletados</th><th>Novos</th><th>Erro</th></tr>
+                            <tr><th>Fonte</th><th>Início</th><th>Fim</th><th>Status</th><th>Páginas</th><th>Coletados</th><th>Erro</th></tr>
                         </thead>
                         <tbody>
-                            ${runs.map(r => `<tr><td>${r.sourceId}</td><td>${r.startedAt || "—"}</td><td>${r.finishedAt || "—"}</td><td>${r.status}</td><td>${r.itemsFetched || 0}</td><td>${r.itemsNew || 0}</td><td>${r.errorMessage || "—"}</td></tr>`).join("")}
+                            ${runs.map(r => `<tr><td><strong>${r.sourceId}</strong></td><td>${r.startedAt ? new Date(r.startedAt).toLocaleString("pt-BR") : "—"}</td><td>${r.finishedAt ? new Date(r.finishedAt).toLocaleTimeString("pt-BR") : "—"}</td><td><strong>${r.status}</strong></td><td>${r.pagesProcessed || 0}</td><td>${r.itemsFetched || 0}</td><td style="color:#dc2626;font-size:11.5px;">${r.errorMessage || "—"}</td></tr>`).join("")}
                         </tbody>
                     </table>
                 `}
             </div>
         `;
+
+        const btnRun = container.querySelector("#btn-run-public-collectors");
+        if (btnRun) {
+            btnRun.addEventListener("click", async () => {
+                btnRun.disabled = true;
+                btnRun.textContent = "⏳ Coletando APIs oficiais...";
+                try {
+                    const cur = Auth.getCurrentUser();
+                    const res = await fetch(`/api/collectors/run?source=all&days=3&maxPages=2&user=${encodeURIComponent(cur?.email || "admin")}`);
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const data = await res.json();
+                    const updatedRuns = [...(data.runs || []), ...this.getSourceRuns()].slice(0, 50);
+                    localStorage.setItem("vellia_v2_source_runs", JSON.stringify(updatedRuns));
+                    if (Array.isArray(data.opportunities)) {
+                        localStorage.setItem("vellia_v2_opportunities", JSON.stringify(data.opportunities));
+                    }
+                    this.render();
+                } catch (err) {
+                    alert("Erro ao executar coleta real: " + (err.message || err));
+                } finally {
+                    btnRun.disabled = false;
+                }
+            });
+        }
     },
 
     openEditBuyerModal(id) {

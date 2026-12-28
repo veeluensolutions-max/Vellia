@@ -23,6 +23,8 @@ export const Notifications = {
         this.bindEvents();
         this.items = [];
         this.refreshSmartReminders();
+        // Reexecutar após a sincronização inicial com o Supabase concluir
+        setTimeout(() => this.refreshSmartReminders(), 2500);
 
         // Atualizar lembretes inteligentes automaticamente quando dados mudarem
         const syncReminders = () => this.refreshSmartReminders();

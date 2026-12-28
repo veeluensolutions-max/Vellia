@@ -10,7 +10,7 @@ export const VELLIA_FLAGS = {
     publicCollectors: true,      // Fase 2 — Coletores PNCP / Compras.gov.br (APIs Oficiais)
     aiScoring: true,             // Fase 3 — Score 0-100 e Deduplicação PNCP
     futureRadar: true,           // Fase 4 — Radar de Contratações Futuras (PCA/Contratos)
-    privateProcurement: false,   // Fase 5 — Compras Privadas & Homologação
+    privateProcurement: true,    // Fase 5 — Compras Privadas & Homologação
     commercialFunnelV2: false    // Fase 6 — Funil Comercial 2.0 & Alertas
 };
 window.VELLIA_FLAGS = VELLIA_FLAGS;
@@ -196,6 +196,17 @@ export const IntelHub = {
         } catch (e) { return []; }
     },
 
+    getPrivateRfqs() {
+        try {
+            const saved = JSON.parse(localStorage.getItem("vellia_v2_private_rfqs") || "[]");
+            return Array.isArray(saved) ? saved : [];
+        } catch (e) { return []; }
+    },
+
+    savePrivateRfqs(list) {
+        localStorage.setItem("vellia_v2_private_rfqs", JSON.stringify(list));
+    },
+
     init() {
         this.render();
     },
@@ -209,6 +220,7 @@ export const IntelHub = {
         const taxonomy = this.getTaxonomy();
         const runs = this.getSourceRuns();
         const futureItems = this.getFutureRadarItems();
+        const privateRfqs = this.getPrivateRfqs();
 
         const tabBtn = (id, label, count) => {
             const active = this.activeTab === id;
@@ -232,6 +244,7 @@ export const IntelHub = {
                 </div>
                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                     ${tabBtn("buyers", "🏢 Compradores Estratégicos", buyers.length)}
+                    ${tabBtn("private", "🏭 Compras Privadas", privateRfqs.length)}
                     ${tabBtn("sources", "🌐 Fontes & Plataformas", sources.length)}
                     ${tabBtn("taxonomy", "🏷️ Taxonomia de Serviços", taxonomy.length)}
                     ${tabBtn("future", "🔭 Radar Futuro (PCA/Contratos)", futureItems.length)}
@@ -250,6 +263,7 @@ export const IntelHub = {
 
         const content = document.getElementById("intel-hub-tab-content");
         if (this.activeTab === "buyers") this.renderBuyersTab(content, buyers);
+        else if (this.activeTab === "private") this.renderPrivateProcurementTab(content, privateRfqs);
         else if (this.activeTab === "sources") this.renderSourcesTab(content, sources);
         else if (this.activeTab === "future") this.renderFutureRadarTab(content, futureItems);
         else if (this.activeTab === "runs") this.renderSourceRunsTab(content, runs);
@@ -414,6 +428,126 @@ export const IntelHub = {
 
         container.querySelectorAll(".btn-edit-tax").forEach(btn => {
             btn.addEventListener("click", () => this.openEditTaxonomyModal(btn.dataset.id));
+        });
+    },
+
+    renderPrivateProcurementTab(container, rfqs) {
+        const stages = ["Convite recebido", "Análise da cotação", "Proposta", "Ganho", "Perdido", "Desistido"];
+        const fmtVal = (v) => v === null || v === undefined || v === ""
+            ? "Não informado"
+            : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(v));
+
+        container.innerHTML = `
+            <div class="vellia-card" style="padding: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                    <div style="font-size: 12px; color: var(--text-secondary); background: rgba(37,99,235,0.06); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(37,99,235,0.2); flex: 1;">
+                        <strong>Governança Compras Privadas:</strong> Homologação (aba Compradores) separada da Oportunidade Comercial. <strong>Sem automação</strong> de logins restritos, lances ou envio de documentos.
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                        <button type="button" id="btn-import-priv-email" class="btn btn-secondary" style="height: 36px; padding: 0 12px; font-size: 12px; font-weight: 700;">📧 Importar E-mail Autorizado</button>
+                        <button type="button" id="btn-new-priv-rfq" class="btn btn-primary" style="height: 36px; padding: 0 14px; font-size: 12px; font-weight: 700;">+ Registrar Convite / Cotação</button>
+                    </div>
+                </div>
+                ${rfqs.length === 0 ? `
+                    <div style="text-align: center; padding: 34px 16px; color: var(--text-muted); font-size: 13px;">
+                        Nenhum convite ou cotação privada registrada ainda.<br>
+                        <span style="font-size: 11.5px;">Fluxo comercial: <strong>Convite recebido → Análise da cotação → Proposta → Resultado</strong>.</span>
+                    </div>
+                ` : `
+                    <div style="overflow: auto; max-height: calc(100vh - 360px);">
+                        <table class="custom-table" style="width: 100%; min-width: 860px;">
+                            <thead>
+                                <tr><th>Comprador / Unidade</th><th>Plataforma</th><th>Empresa</th><th>Objeto</th><th>Valor Est.</th><th>Estágio Comercial</th><th>Origem</th></tr>
+                            </thead>
+                            <tbody>
+                                ${rfqs.map(r => `
+                                    <tr>
+                                        <td><strong>${r.buyerName}</strong>${r.operationalUnit ? `<div style="font-size:11px;color:var(--text-muted);">${r.operationalUnit}</div>` : ""}</td>
+                                        <td style="font-size:12px;">${r.platformName}</td>
+                                        <td style="font-size:12px;font-weight:700;">${r.company}</td>
+                                        <td style="font-size:12px;max-width:240px;">${r.objectSummary}</td>
+                                        <td style="font-size:12px;font-weight:700;">${fmtVal(r.estimatedValue)}</td>
+                                        <td>
+                                            <select class="form-control priv-rfq-stage-sel" data-id="${r.id}" style="height:30px;font-size:11.5px;padding:0 6px;">
+                                                ${stages.map(st => `<option value="${st}" ${r.commercialStage === st ? "selected" : ""}>${st}</option>`).join("")}
+                                            </select>
+                                        </td>
+                                        <td style="font-size:11px;color:var(--text-muted);">${r.sourceChannel === "EMAIL_IMPORT_AUTORIZADO" ? "📧 E-mail" : "✍️ Manual"}</td>
+                                    </tr>
+                                `).join("")}
+                            </tbody>
+                        </table>
+                    </div>
+                `}
+            </div>
+        `;
+
+        container.querySelector("#btn-new-priv-rfq")?.addEventListener("click", () => this.openNewPrivateRfq("MANUAL"));
+        container.querySelector("#btn-import-priv-email")?.addEventListener("click", () => this.openAuthorizedEmailImport());
+        container.querySelectorAll(".priv-rfq-stage-sel").forEach(sel => {
+            sel.addEventListener("change", () => {
+                const list = this.getPrivateRfqs();
+                const idx = list.findIndex(x => x.id === sel.dataset.id);
+                if (idx !== -1) {
+                    list[idx].commercialStage = sel.value;
+                    list[idx].updatedAt = new Date().toISOString();
+                    this.savePrivateRfqs(list);
+                    const cur = Auth.getCurrentUser();
+                    if (Store.addLog) Store.addLog(cur?.email || "admin@vellia.com", "PRIVATE_RFQ_UPDATED", `Cotação privada ${list[idx].buyerName} movida para ${sel.value}.`, "SUCCESS");
+                }
+            });
+        });
+    },
+
+    openNewPrivateRfq(sourceChannel = "MANUAL", prefill = {}) {
+        const buyerName = prompt("Nome do Comprador (ex: Braskem, Vale, Ambev):", prefill.buyerName || "");
+        if (!buyerName || !buyerName.trim()) return;
+        const operationalUnit = prompt("Unidade Operacional / Planta (opcional):", prefill.operationalUnit || "") || "";
+        const platformName = prompt("Plataforma de Compras (ex: SAP Ariba, Mercado Eletrônico, Coupa, Nimbi, Bionexo, Websupply, Oracle):", prefill.platformName || "SAP Business Network / Ariba") || "SAP Business Network / Ariba";
+        const company = prompt("Empresa responsável (Excelência Ambiental, Veeluen Solutions ou Ambas):", prefill.company || "Veeluen Solutions") || "Veeluen Solutions";
+        const objectSummary = prompt("Objeto / Escopo do Convite ou Cotação:", prefill.objectSummary || "");
+        if (!objectSummary || !objectSummary.trim()) return;
+        const rawVal = prompt("Valor estimado em R$ (deixe vazio se desconhecido):", "");
+        const estimatedValue = rawVal && !isNaN(Number(rawVal.replace(",", "."))) ? Number(rawVal.replace(",", ".")) : null;
+
+        const cur = Auth.getCurrentUser();
+        const rfqs = this.getPrivateRfqs();
+        rfqs.unshift({
+            id: `rfq_${Date.now()}`,
+            recordType: "COTACAO",
+            buyerName: buyerName.trim(),
+            operationalUnit: operationalUnit.trim(),
+            platformName: platformName.trim(),
+            company: ["Excelência Ambiental", "Veeluen Solutions", "Ambas"].includes(company.trim()) ? company.trim() : "Ambas",
+            objectSummary: objectSummary.trim(),
+            commercialStage: "Convite recebido",
+            estimatedValue,
+            sourceChannel,
+            responsibleEmail: cur?.email || "admin@vellia.com",
+            createdAt: new Date().toISOString()
+        });
+        this.savePrivateRfqs(rfqs);
+        if (Store.addLog) Store.addLog(cur?.email || "admin@vellia.com", "PRIVATE_RFQ_CREATED", `Convite privado registrado: ${buyerName.trim()} (${platformName.trim()}).`, "SUCCESS");
+        this.render();
+    },
+
+    openAuthorizedEmailImport() {
+        const ok = confirm("Importação Autorizada de E-mail: confirme que você possui autorização para importar o conteúdo deste convite/cotação para o CRM.");
+        if (!ok) return;
+        const emailText = prompt("Cole o conteúdo (Assunto / Corpo) do e-mail de convite ou cotação:");
+        if (!emailText || !emailText.trim()) return;
+        const lower = emailText.toLowerCase();
+        let detectedPlatform = "SAP Business Network / Ariba";
+        if (lower.includes("mercado eletronico") || lower.includes("mercado eletrônico")) detectedPlatform = "Mercado Eletrônico";
+        else if (lower.includes("coupa")) detectedPlatform = "Coupa";
+        else if (lower.includes("nimbi")) detectedPlatform = "Nimbi";
+        else if (lower.includes("bionexo")) detectedPlatform = "Bionexo";
+        else if (lower.includes("websupply")) detectedPlatform = "Websupply";
+        else if (lower.includes("oracle")) detectedPlatform = "Oracle Supplier Portal";
+
+        this.openNewPrivateRfq("EMAIL_IMPORT_AUTORIZADO", {
+            platformName: detectedPlatform,
+            objectSummary: emailText.trim().slice(0, 180)
         });
     },
 

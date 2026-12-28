@@ -476,7 +476,7 @@ async function syncFromSupabase() {
             }
 
             MemoryCache.set("comercial_users", validUsers);
-            try { localStorage.setItem("comercial_users", JSON.stringify(validUsers)); } catch(e) {}
+            try { localStorage.setItem("comercial_users", JSON.stringify(validUsers)); } catch (e) { }
             localStorage.setItem("comercial_users_initialized", "true");
             try {
                 window.dispatchEvent(new CustomEvent("vellia:userUpdated", { detail: validUsers }));
@@ -1071,7 +1071,7 @@ export const Store = {
                         assignedOwner = chosen.email;
                         assignedName = chosen.name || chosen.email;
                         rrCounters[leadWs]++;
-                        try { localStorage.setItem(storageKey, String(rrCounters[leadWs] % pool.length)); } catch (e) {}
+                        try { localStorage.setItem(storageKey, String(rrCounters[leadWs] % pool.length)); } catch (e) { }
                     } else {
                         assignedOwner = userEmail;
                         assignedName = userEmail;
@@ -1586,10 +1586,35 @@ export const Store = {
         const contracts = this.getContracts();
         const index = contracts.findIndex(c => c.id === id);
         if (index !== -1) {
-            contracts[index] = { ...contracts[index], ...updates, updatedAt: new Date().toISOString() };
+            const prev = contracts[index];
+            const tracked = [
+                { key: "totalValue", label: "Valor Total", isCurrency: true },
+                { key: "recurringValue", label: "Valor Recorrente", isCurrency: true },
+                { key: "status", label: "Status" },
+                { key: "workspace", label: "Empresa" },
+                { key: "endDate", label: "Fim da Vigência" }
+            ];
+            const fmtVal = (v, isCur) => isCur
+                ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(v) || 0)
+                : String(v ?? "—");
+            const changes = [];
+            tracked.forEach(t => {
+                if (updates.hasOwnProperty(t.key) && String(prev[t.key] ?? "") !== String(updates[t.key] ?? "")) {
+                    changes.push({ field: t.key, label: t.label, from: fmtVal(prev[t.key], t.isCurrency), to: fmtVal(updates[t.key], t.isCurrency) });
+                }
+            });
+            const history = Array.isArray(prev.changeHistory) ? [...prev.changeHistory] : [];
+            if (changes.length > 0) {
+                history.unshift({ timestamp: new Date().toISOString(), userEmail, changes });
+            }
+
+            contracts[index] = { ...prev, ...updates, changeHistory: history, updatedAt: new Date().toISOString() };
             MemoryCache.set("comercial_contracts", contracts);
             upsertSupabase("comercial_contracts", contracts[index]);
-            this.addLog(userEmail, "CONTRACT_UPDATED", `Contrato ${contracts[index].number} atualizado.`);
+            const detailStr = changes.length > 0
+                ? ` (${changes.map(c => `${c.label}: ${c.from} → ${c.to}`).join("; ")})`
+                : "";
+            this.addLog(userEmail, "CONTRACT_UPDATED", `Contrato ${contracts[index].number} atualizado${detailStr}.`);
             return contracts[index];
         }
         return null;
@@ -1603,7 +1628,7 @@ export const Store = {
         MemoryCache.set("comercial_contracts", contracts);
         try {
             deleteSupabase("comercial_contracts", `?id=eq.${encodeURIComponent(id)}`);
-        } catch(e) {}
+        } catch (e) { }
         this.addLog(userEmail, "CONTRACT_DELETED", `Contrato ${target.number} excluído.`);
         return true;
     },
@@ -1696,10 +1721,35 @@ export const Store = {
         const proposals = this.getProposalsRaw();
         const index = proposals.findIndex(p => p.id === id);
         if (index !== -1) {
-            proposals[index] = { ...proposals[index], ...updates, _lastModified: Date.now() };
+            const prev = proposals[index];
+            const tracked = [
+                { key: "value", label: "Valor", isCurrency: true },
+                { key: "status", label: "Status" },
+                { key: "workspace", label: "Empresa" },
+                { key: "title", label: "Título" },
+                { key: "validUntil", label: "Validade" }
+            ];
+            const fmtVal = (v, isCur) => isCur
+                ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(v) || 0)
+                : String(v ?? "—");
+            const changes = [];
+            tracked.forEach(t => {
+                if (updates.hasOwnProperty(t.key) && String(prev[t.key] ?? "") !== String(updates[t.key] ?? "")) {
+                    changes.push({ field: t.key, label: t.label, from: fmtVal(prev[t.key], t.isCurrency), to: fmtVal(updates[t.key], t.isCurrency) });
+                }
+            });
+            const history = Array.isArray(prev.changeHistory) ? [...prev.changeHistory] : [];
+            if (changes.length > 0) {
+                history.unshift({ timestamp: new Date().toISOString(), userEmail, changes });
+            }
+
+            proposals[index] = { ...prev, ...updates, changeHistory: history, _lastModified: Date.now() };
             MemoryCache.set("comercial_proposals", proposals);
             upsertSupabase("comercial_proposals", encodeProposalForSupabase(proposals[index]));
-            this.addLog(userEmail, "PROPOSAL_UPDATED", `Proposta ${proposals[index].title || proposals[index].budgetNumber || proposals[index].id} atualizada.`);
+            const detailStr = changes.length > 0
+                ? ` (${changes.map(c => `${c.label}: ${c.from} → ${c.to}`).join("; ")})`
+                : "";
+            this.addLog(userEmail, "PROPOSAL_UPDATED", `Proposta ${proposals[index].title || proposals[index].budgetNumber || proposals[index].id} atualizada${detailStr}.`);
 
             window.dispatchEvent(new CustomEvent("vellia:proposalUpdated", { detail: proposals[index] }));
             window.dispatchEvent(new CustomEvent("vellia:scoreUpdated", { detail: { sellerEmail: userEmail, action: "PROPOSAL_UPDATED" } }));

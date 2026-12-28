@@ -839,6 +839,7 @@ export const Proposals = {
                                 </button>
                             `}
                             <button type="button" class="btn btn-sm btn-outline btn-view-proposal" data-id="${p.id}" style="font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 6px;" title="Visualizar detalhes">Ver</button>
+                            <button type="button" class="btn btn-sm btn-outline btn-row-history-proposal" data-id="${p.id}" onclick="event.stopPropagation(); window.Proposals.openProposalHistoryModal('${p.id}')" style="font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 6px; color: #475569; border-color: rgba(100,116,139,0.35); background: rgba(100,116,139,0.06);" title="Ver Histórico de Alterações (Timeline)">🕒</button>
                             <button type="button" class="btn btn-sm btn-outline btn-row-edit-proposal" data-id="${p.id}" style="font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; color: var(--primary); border-color: rgba(99, 102, 241, 0.35); background: rgba(99, 102, 241, 0.06); display: inline-flex; align-items: center; gap: 4px;" title="Editar orçamento">
                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                                 Editar
@@ -3656,6 +3657,70 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
             console.error("Erro na tradução multilíngue:", e);
             alert("Erro ao realizar tradução por IA. Tente novamente em instantes.");
         }
+    },
+
+    openProposalHistoryModal(proposalId) {
+        const all = Store.getProposalsRaw ? Store.getProposalsRaw() : Store.getProposals();
+        const prop = all.find(p => p && String(p.id) === String(proposalId));
+        if (!prop) return;
+
+        const old = document.getElementById("vellia-prop-history-overlay");
+        if (old) old.remove();
+
+        const history = Array.isArray(prop.changeHistory) ? prop.changeHistory : [];
+        const fmtDT = (iso) => {
+            if (!iso) return "—";
+            const d = new Date(iso);
+            return isNaN(d.getTime()) ? String(iso) : `${d.toLocaleDateString("pt-BR")} às ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+        };
+
+        const timelineHtml = history.length === 0
+            ? `<div style="text-align: center; padding: 28px 16px; color: var(--text-muted); font-size: 13px;">
+                   Nenhuma alteração posterior registrada nesta proposta.<br>
+                   <span style="font-size: 11.5px; opacity: 0.8;">Criada em ${fmtDT(prop.createdAt || prop.sentAt)} por ${prop.createdBy || "sistema"}.</span>
+               </div>`
+            : history.map(entry => `
+                <div style="border-left: 3px solid var(--primary); padding: 8px 12px; margin-bottom: 10px; background: var(--bg-app); border-radius: 0 8px 8px 0;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 11.5px;">
+                        <strong style="color: var(--text-primary);">👤 ${entry.userEmail || "sistema"}</strong>
+                        <span style="color: var(--text-muted); font-family: monospace;">${fmtDT(entry.timestamp)}</span>
+                    </div>
+                    ${(entry.changes || []).map(c => `
+                        <div style="font-size: 12.5px; color: var(--text-secondary); margin-bottom: 3px;">
+                            <strong>${c.label}:</strong>
+                            <span style="color: #dc2626; text-decoration: line-through; opacity: 0.85;">${c.from}</span>
+                            <span style="margin: 0 4px;">→</span>
+                            <span style="color: #059669; font-weight: 700;">${c.to}</span>
+                        </div>
+                    `).join("")}
+                </div>
+            `).join("");
+
+        const overlay = document.createElement("div");
+        overlay.id = "vellia-prop-history-overlay";
+        overlay.style.cssText = "position: fixed; inset: 0; background: rgba(15,23,42,0.6); backdrop-filter: blur(4px); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 16px;";
+        overlay.innerHTML = `
+            <div style="background: var(--bg-surface, #fff); border: 1px solid var(--border-color); border-radius: 16px; max-width: 560px; width: 100%; max-height: 82vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.3);">
+                <div style="padding: 16px 20px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <h3 style="margin: 0; font-size: 15.5px; font-weight: 800; color: var(--text-primary);">🕒 Histórico de Alterações da Proposta</h3>
+                        <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">${prop.company || "Cliente"} — ${prop.title || prop.id}</div>
+                    </div>
+                    <button type="button" id="btn-close-prop-history" style="background: none; border: none; font-size: 22px; cursor: pointer; color: var(--text-muted); line-height: 1;">&times;</button>
+                </div>
+                <div style="padding: 18px 20px; overflow-y: auto; flex: 1;">
+                    ${timelineHtml}
+                </div>
+                <div style="padding: 12px 20px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; background: var(--bg-app);">
+                    <button type="button" id="btn-ok-prop-history" class="btn btn-primary" style="padding: 6px 18px; font-size: 12.5px;">Fechar</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+        const close = () => overlay.remove();
+        overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+        overlay.querySelector("#btn-close-prop-history")?.addEventListener("click", close);
+        overlay.querySelector("#btn-ok-prop-history")?.addEventListener("click", close);
     }
 };
 

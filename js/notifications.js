@@ -21,9 +21,17 @@ export const Notifications = {
         if (!this.panel || !this.btn) return;
 
         this.bindEvents();
-        // Notificações automáticas desativadas a pedido do usuário para manter o CRM limpo e silencioso
         this.items = [];
-        this.render();
+        this.refreshSmartReminders();
+
+        // Atualizar lembretes inteligentes automaticamente quando dados mudarem
+        const syncReminders = () => this.refreshSmartReminders();
+        window.addEventListener("vellia:leadUpdated", syncReminders);
+        window.addEventListener("vellia:leadAdded", syncReminders);
+        window.addEventListener("vellia:proposalUpdated", syncReminders);
+        window.addEventListener("vellia:calendarEventsUpdated", syncReminders);
+        if (this._reminderInterval) clearInterval(this._reminderInterval);
+        this._reminderInterval = setInterval(syncReminders, 120000);
 
         // Ouvir novos comentários internos de outros usuários (apenas quando houver interação real de colegas)
         window.addEventListener("vellia:newComment", (e) => {
@@ -179,7 +187,16 @@ export const Notifications = {
                         this.closePanel();
                         
                         // Redirecionamento inteligente
-                        if (id.startsWith("risk_") || id.startsWith("exp_")) {
+                        if (item.targetHash) {
+                            window.location.hash = item.targetHash;
+                            if (item.leadId && item.targetHash === "#crm") {
+                                setTimeout(() => {
+                                    if (window.CRM && typeof window.CRM.openLeadDrawer === "function") {
+                                        window.CRM.openLeadDrawer(item.leadId);
+                                    }
+                                }, 350);
+                            }
+                        } else if (id.startsWith("risk_") || id.startsWith("exp_")) {
                             const propId = id.split("_")[1];
                             window.location.hash = "#proposals";
                             setTimeout(() => {
@@ -209,6 +226,114 @@ export const Notifications = {
 
     closePanel() {
         this.panel.style.display = "none";
+    },
+
+    refreshSmartReminders() {
+        try {
+            const user = Auth.getCurrentUser();
+            if (!user) return;
+
+            const role = (user.role || "").toLowerCase().trim();
+            const isSeller = role === "seller" || role === "vendedor";
+            const userEmail = (user.email || "").toLowerCase().trim();
+            const now = new Date();
+            const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
+            // Preservar estado "read" de lembretes já visualizados na sessão
+            const readIds = new Set(this.items.filter(i => i.read).map(i => i.id));
+            // Manter notificações manuais/realtime (comentários, Meta Ads)
+            const preserved = this.items.filter(i => !String(i.id || "").startsWith("smart_"));
+            const smartItems = [];
+
+            // 1. PROPOSTAS VENCENDO NOS PRÓXIMOS 3 DIAS (ou vencidas abertas)
+            const proposals = Store.getProposals ? Store.getProposals() : [];
+            const closedStatuses = ["Ganho", "Perdido", "Aguardando Agendamento", "Agendada", "Concluída", "Fechado"];
+            const expiringProps = proposals.filter(p => {
+                if (!p || closedStatuses.includes(p.status)) return false;
+                if (isSeller && (p.createdBy || "").toLowerCase().trim() !== userEmail) return false;
+                if (!p.validUntil) return false;
+                const expDate = new Date(p.validUntil);
+                if (isNaN(expDate.getTime())) return false;
+                const diffDays = Math.ceil((expDate.getTime() - now.getTime()) / 86400000);
+                return diffDays <= 3;
+            });
+
+            expiringProps.slice(0, 5).forEach(p => {
+                const expDate = new Date(p.validUntil);
+                const diffDays = Math.ceil((expDate.getTime() - now.getTime()) / 86400000);
+                const statusText = diffDays < 0
+                    ? `venceu há ${Math.abs(diffDays)} dia(s)`
+                    : (diffDays === 0 ? "vence HOJE" : `vence em ${diffDays} dia(s)`);
+                const id = `smart_prop_${p.id}`;
+                smartItems.push({
+                    id,
+                    title: `📄 Proposta ${statusText}: ${p.company || "Cliente"}`,
+                    message: `${p.title || "Proposta Comercial"} (${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(p.value || 0)}). Clique para acompanhar.`,
+                    type: "warning",
+                    read: readIds.has(id),
+                    timestamp: expDate,
+                    targetHash: "#proposals"
+                });
+            });
+
+            // 2. LEADS PARADOS HÁ MAIS DE 5 DIAS SEM INTERAÇÃO
+            const leads = Store.getLeads ? Store.getLeads() : [];
+            const stagnantLeads = leads.filter(l => {
+                if (!l || l.deleted_at) return false;
+                if (["Cliente Fechado", "Cliente Ganho", "Cliente Perdido"].includes(l.stage)) return false;
+                if (isSeller && (l.owner || "").toLowerCase().trim() !== userEmail) return false;
+                let lastTs = 0;
+                if (Array.isArray(l.interactions) && l.interactions.length > 0) {
+                    const lastInt = l.interactions[l.interactions.length - 1];
+                    if (lastInt && lastInt.timestamp) lastTs = new Date(lastInt.timestamp).getTime();
+                }
+                if (!lastTs && l.createdAt) lastTs = new Date(l.createdAt).getTime();
+                if (!lastTs) return false;
+                const idleDays = Math.floor((now.getTime() - lastTs) / 86400000);
+                return idleDays >= 5;
+            });
+
+            if (stagnantLeads.length > 0) {
+                const topLead = stagnantLeads[0];
+                const id = `smart_stagnant_summary_${stagnantLeads.length}`;
+                smartItems.push({
+                    id,
+                    title: `⏳ ${stagnantLeads.length} lead(s) parado(s) há +5 dias`,
+                    message: `Ex.: ${topLead.company || "Lead"} (${topLead.stage || "Contato"}). Clique para abrir e fazer follow-up em 1 clique.`,
+                    type: "warning",
+                    read: readIds.has(id),
+                    timestamp: now,
+                    targetHash: "#crm",
+                    leadId: topLead.id
+                });
+            }
+
+            // 3. VISTORIAS / EVENTOS DA AGENDA PARA HOJE
+            const events = Store.getCalendarEvents ? Store.getCalendarEvents() : [];
+            const todayEvents = events.filter(ev => {
+                if (!ev || ev.status === "Concluído" || ev.status === "Cancelado") return false;
+                const evDate = String(ev.date || "").substring(0, 10);
+                return evDate === todayIso;
+            });
+
+            todayEvents.slice(0, 5).forEach(ev => {
+                const id = `smart_cal_${ev.id}`;
+                smartItems.push({
+                    id,
+                    title: `📅 Agenda Hoje${ev.time ? ` às ${ev.time}` : ""}: ${ev.title || "Compromisso"}`,
+                    message: `${ev.company || "Cliente"} • ${ev.type || "Vistoria/Reunião"}. Clique para ver na Agenda.`,
+                    type: "info",
+                    read: readIds.has(id),
+                    timestamp: now,
+                    targetHash: "#calendar"
+                });
+            });
+
+            this.items = [...smartItems, ...preserved];
+            this.render();
+        } catch (e) {
+            console.warn("Erro ao atualizar lembretes inteligentes:", e);
+        }
     },
 
     generateContextualNotifications() {

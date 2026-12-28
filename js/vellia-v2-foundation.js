@@ -11,7 +11,7 @@ export const VELLIA_FLAGS = {
     aiScoring: true,             // Fase 3 — Score 0-100 e Deduplicação PNCP
     futureRadar: true,           // Fase 4 — Radar de Contratações Futuras (PCA/Contratos)
     privateProcurement: true,    // Fase 5 — Compras Privadas & Homologação
-    commercialFunnelV2: false    // Fase 6 — Funil Comercial 2.0 & Alertas
+    commercialFunnelV2: true     // Fase 6 — Funil Comercial 2.0 & Alertas
 };
 window.VELLIA_FLAGS = VELLIA_FLAGS;
 
@@ -207,6 +207,27 @@ export const IntelHub = {
         localStorage.setItem("vellia_v2_private_rfqs", JSON.stringify(list));
     },
 
+    getAlertPrefs() {
+        const cur = Auth.getCurrentUser();
+        const key = `vellia_v2_alert_prefs_${cur?.email || "default"}`;
+        const defaults = {
+            highScore: true,
+            closing731: true,
+            futureExpiry: true,
+            integrationFailures: true,
+            dailyDigest: false
+        };
+        try {
+            return { ...defaults, ...JSON.parse(localStorage.getItem(key) || "{}") };
+        } catch (e) { return defaults; }
+    },
+
+    saveAlertPrefs(prefs) {
+        const cur = Auth.getCurrentUser();
+        const key = `vellia_v2_alert_prefs_${cur?.email || "default"}`;
+        localStorage.setItem(key, JSON.stringify(prefs));
+    },
+
     init() {
         this.render();
     },
@@ -243,6 +264,7 @@ export const IntelHub = {
                     <p style="margin: 4px 0 0 0; font-size: 13px; color: var(--text-muted);">Compradores estratégicos (alvos de prospecção), catálogo real de portais e taxonomia editável por empresa.</p>
                 </div>
                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    ${tabBtn("kpis", "📊 Indicadores & Alertas", "2.0")}
                     ${tabBtn("buyers", "🏢 Compradores Estratégicos", buyers.length)}
                     ${tabBtn("private", "🏭 Compras Privadas", privateRfqs.length)}
                     ${tabBtn("sources", "🌐 Fontes & Plataformas", sources.length)}
@@ -262,7 +284,8 @@ export const IntelHub = {
         });
 
         const content = document.getElementById("intel-hub-tab-content");
-        if (this.activeTab === "buyers") this.renderBuyersTab(content, buyers);
+        if (this.activeTab === "kpis") this.renderKpisAndAlertsTab(content);
+        else if (this.activeTab === "buyers") this.renderBuyersTab(content, buyers);
         else if (this.activeTab === "private") this.renderPrivateProcurementTab(content, privateRfqs);
         else if (this.activeTab === "sources") this.renderSourcesTab(content, sources);
         else if (this.activeTab === "future") this.renderFutureRadarTab(content, futureItems);
@@ -428,6 +451,108 @@ export const IntelHub = {
 
         container.querySelectorAll(".btn-edit-tax").forEach(btn => {
             btn.addEventListener("click", () => this.openEditTaxonomyModal(btn.dataset.id));
+        });
+    },
+
+    renderKpisAndAlertsTab(container) {
+        const companyFilter = this.kpiCompanyFilter || "Todas";
+        const matchWs = (ws) => companyFilter === "Todas" || (ws || "Veeluen Solutions") === companyFilter;
+
+        const allProps = (Store.getProposalsRaw ? Store.getProposalsRaw() : Store.getProposals()).filter(p => p && matchWs(p.workspace));
+        const allLeads = (Store.getAllLeadsRaw ? Store.getAllLeadsRaw() : Store.getLeads()).filter(l => l && !l.deleted_at && matchWs(l.workspace));
+        const privRfqs = this.getPrivateRfqs().filter(r => companyFilter === "Todas" || r.company === companyFilter || r.company === "Ambas");
+        const futureItems = this.getFutureRadarItems().filter(f => companyFilter === "Todas" || f.recommendedCompany === companyFilter);
+        const runs = this.getSourceRuns();
+
+        const WON = ["Ganho", "Aguardando Agendamento", "Agendada", "Concluída", "Fechado"];
+        const wonProps = allProps.filter(p => WON.includes(p.status));
+        const lostProps = allProps.filter(p => p.status === "Perdido");
+        const openProps = allProps.filter(p => !WON.includes(p.status) && p.status !== "Perdido");
+
+        const contractedRevenue = wonProps.reduce((s, p) => s + (Number(p.value) || 0), 0);
+        const openValue = openProps.reduce((s, p) => s + (Number(p.value) || 0), 0);
+        const convDenom = allProps.length;
+        const winDenom = wonProps.length + lostProps.length;
+        const conversionRate = convDenom > 0 ? ((wonProps.length / convDenom) * 100).toFixed(1) : "0.0";
+        const winRate = winDenom > 0 ? ((wonProps.length / winDenom) * 100).toFixed(1) : "0.0";
+
+        const fmtBRL = (v) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(v || 0);
+        const prefs = this.getAlertPrefs();
+
+        const kpiCard = (label, value, denom, color) => `
+            <div style="background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 12px; padding: 14px;">
+                <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">${label}</div>
+                <div style="font-size: 20px; font-weight: 800; color: ${color}; margin: 4px 0;">${value}</div>
+                <div style="font-size: 11px; color: var(--text-secondary);">${denom}</div>
+            </div>
+        `;
+
+        container.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <select id="kpi-v2-company-filter" class="form-control" style="width: 210px; height: 36px; font-size: 12.5px;">
+                        ${["Todas", "Veeluen Solutions", "Excelência Ambiental"].map(c => `<option value="${c}" ${companyFilter === c ? "selected" : ""}>Empresa: ${c}</option>`).join("")}
+                    </select>
+                    <span style="font-size: 11.5px; color: var(--text-muted);">100% dados reais • Denominadores explícitos</span>
+                </div>
+                <button type="button" id="btn-export-v2-kpis-csv" class="btn btn-secondary" style="height: 36px; padding: 0 14px; font-size: 12px; font-weight: 700; color: #15803d; border-color: rgba(22,163,74,0.35);">
+                    📥 Exportar Indicadores (Excel CSV)
+                </button>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 16px;">
+                ${kpiCard("Receita Contratada", fmtBRL(contractedRevenue), `${wonProps.length} ganhas (carteira aberta: ${fmtBRL(openValue)})`, "#10b981")}
+                ${kpiCard("Taxa de Conversão", `${conversionRate}%`, `Denominador: ${wonProps.length} ganhas / ${convDenom} propostas`, "#2563eb")}
+                ${kpiCard("Taxa de Vitória", `${winRate}%`, `Denominador: ${wonProps.length} ganhas / ${winDenom} decididas`, "#7c3aed")}
+                ${kpiCard("Leads & Compras Privadas", `${allLeads.length} / ${privRfqs.length}`, `Leads ativos / Cotações privadas`, "#0284c7")}
+                ${kpiCard("Radar Futuro & Fontes", `${futureItems.length} / ${runs.length}`, `Contratos futuros / Execuções coletadas`, "#d97706")}
+            </div>
+
+            <div class="vellia-card" style="padding: 16px;">
+                <h4 style="margin: 0 0 10px 0; font-size: 14px; font-weight: 800; color: var(--text-primary);">🔔 Central de Alertas Configuráveis</h4>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; font-size: 12.5px; color: var(--text-secondary);">
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" class="v2-alert-chk" data-key="highScore" ${prefs.highScore ? "checked" : ""}> Novas oportunidades de alta aderência (≥ 80)</label>
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" class="v2-alert-chk" data-key="closing731" ${prefs.closing731 ? "checked" : ""}> Editais encerrando em 7, 3 e 1 dia</label>
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" class="v2-alert-chk" data-key="futureExpiry" ${prefs.futureExpiry ? "checked" : ""}> Contratos futuros vencendo (180 a 30d)</label>
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" class="v2-alert-chk" data-key="integrationFailures" ${prefs.integrationFailures ? "checked" : ""}> Falhas persistentes de integração</label>
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" class="v2-alert-chk" data-key="dailyDigest" ${prefs.dailyDigest ? "checked" : ""}> Resumo diário consolidado</label>
+                </div>
+            </div>
+        `;
+
+        container.querySelector("#kpi-v2-company-filter")?.addEventListener("change", (e) => {
+            this.kpiCompanyFilter = e.target.value;
+            this.renderKpisAndAlertsTab(container);
+        });
+
+        container.querySelectorAll(".v2-alert-chk").forEach(chk => {
+            chk.addEventListener("change", () => {
+                const updated = this.getAlertPrefs();
+                updated[chk.dataset.key] = chk.checked;
+                this.saveAlertPrefs(updated);
+            });
+        });
+
+        container.querySelector("#btn-export-v2-kpis-csv")?.addEventListener("click", () => {
+            const rows = [
+                ["Indicador", "Valor", "Denominador / Detalhe"],
+                ["Empresa Filtrada", companyFilter, "Dados reais"],
+                ["Receita Contratada", fmtBRL(contractedRevenue), `${wonProps.length} propostas ganhas`],
+                ["Pipeline Aberto", fmtBRL(openValue), `${openProps.length} propostas abertas`],
+                ["Taxa de Conversao", `${conversionRate}%`, `${wonProps.length} / ${convDenom}`],
+                ["Taxa de Vitoria", `${winRate}%`, `${wonProps.length} / ${winDenom}`],
+                ["Leads Ativos", allLeads.length, "Base CRM"],
+                ["Compras Privadas", privRfqs.length, "Convites/Cotacoes"],
+                ["Radar Futuro", futureItems.length, "PCA/Contratos"]
+            ];
+            const csv = "\uFEFF" + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+            const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `Vellia_2_0_Indicadores_${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
         });
     },
 
